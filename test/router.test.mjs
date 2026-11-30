@@ -485,4 +485,15 @@ test('Country-name search surfaces major hubs/airports/cities and routes to coun
   const seaToLandlocked = router.findRoutes({ from: 'CNSZX', to: 'CH', modes: ['sea'], maxRoutes: 4 });
   assert.equal(seaToLandlocked.destination.id, 'CH');
   assert.ok(seaToLandlocked.routes.length >= 1, 'landlocked country should still resolve via fallback ports');
+
+  const airToUS = router.findRoutes({ from: 'NLAMS', to: 'US', modes: ['air'], maxRoutes: 6 });
+  assert.ok(
+    airToUS.routes.some((r) => ['JFK', 'EWR', 'ORD', 'IAD'].includes(r.destGateway.id)),
+    `expected NLAMS -> US to include East Coast/Midwest hub (e.g. JFK), got ${airToUS.routes.map((r) => r.destGateway.id).join(', ')}`
+  );
+  const airToCN = router.findRoutes({ from: 'NLAMS', to: 'CN', modes: ['air'], maxRoutes: 6 });
+  assert.ok(
+    airToCN.routes.some((r) => ['PVG', 'PEK'].includes(r.destGateway.id)),
+    `expected NLAMS -> CN to include PVG or PEK, got ${airToCN.routes.map((r) => r.destGateway.id).join(', ')}`
+  );
 });

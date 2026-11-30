@@ -56,21 +56,38 @@ export function createAirRouter(graph) {
     return airAdj.get(aId)?.get(bId) ?? null;
   }
 
-  function selectGatewayAirports(node, { maxKm = 220, limit = 2, avoidSet } = {}) {
+  function selectGatewayAirports(node, { maxKm = 220, limit = 2, avoidSet, referenceNode = null } = {}) {
     if (node.type === 'airport' || node.type === 'hub_airport') {
       if (hasAirnet && !airAdj.has(node.id)) return [];
       return [{ airport: node, drayageKm: 0 }];
     }
     if (node.type === 'country' && node.country) {
+      const baseScore = (ap) =>
+        (ap.isHub ? 1000 : 0) + (ap.curated ? 300 : 0) + (ap.isMajor ? 100 : 0) + (ap.routeCount ?? 0);
       const inCountry = gatewayAirports
         .filter((ap) => ap.country === node.country && !avoidSet?.has(ap.id))
-        .sort((a, b) => {
-          const score = (ap) =>
-            (ap.isHub ? 1000 : 0) + (ap.curated ? 300 : 0) + (ap.isMajor ? 100 : 0) + (ap.routeCount ?? 0);
-          return score(b) - score(a);
-        });
+        .sort((a, b) => baseScore(b) - baseScore(a));
       if (inCountry.length) {
-        return inCountry.slice(0, limit).map((airport) => ({ airport, drayageKm: 0 }));
+        const qualified = inCountry.filter((ap) => ap.isHub || ap.curated || ap.isMajor);
+        let pool = (qualified.length >= 3 ? qualified : inCountry).slice(0, 12);
+        if (referenceNode && Number.isFinite(referenceNode.lon) && Number.isFinite(referenceNode.lat)) {
+          pool = [...pool].sort((a, b) => {
+            const rank = (ap) =>
+              haversineKm(ap.lon, ap.lat, referenceNode.lon, referenceNode.lat) -
+              (ap.isHub ? 1200 : 0) -
+              (ap.curated ? 400 : 0) -
+              Math.min(600, (ap.routeCount ?? 0) * 3);
+            return rank(a) - rank(b);
+          });
+        }
+        const targetCount = Math.max(limit, 3);
+        const chosen = [];
+        for (const ap of pool) {
+          if (chosen.length >= targetCount) break;
+          if (chosen.some((c) => haversineKm(c.lon, c.lat, ap.lon, ap.lat) < 100)) continue;
+          chosen.push(ap);
+        }
+        return chosen.map((airport) => ({ airport, drayageKm: 0 }));
       }
     }
     const candidates = [];
@@ -321,8 +338,18 @@ export function createAirRouter(graph) {
   }
 
   return function routeAir(originNode, destNode, { avoidSet = new Set(), includeGeometry = false } = {}) {
-    const originAps = selectGatewayAirports(originNode, { maxKm: 200, limit: 2, avoidSet });
-    const destAps = selectGatewayAirports(destNode, { maxKm: 220, limit: 2, avoidSet });
+    const originAps = selectGatewayAirports(originNode, {
+      maxKm: 200,
+      limit: originNode.type === 'country' ? 4 : 2,
+      avoidSet,
+      referenceNode: destNode,
+    });
+    const destAps = selectGatewayAirports(destNode, {
+      maxKm: 220,
+      limit: destNode.type === 'country' ? 4 : 2,
+      avoidSet,
+      referenceNode: originNode,
+    });
     if (!originAps.length || !destAps.length) return [];
 
     const results = new Map();
