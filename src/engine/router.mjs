@@ -3,6 +3,8 @@ import { createSeaRouter } from './sea-router.mjs';
 import { createAirRouter } from './air-router.mjs';
 import { createLandRouter } from './land-router.mjs';
 import { createSeaAirRouter } from './sea-air-router.mjs';
+import { createCountryAvoidance } from './land-mask.mjs';
+import { COORDINATE_PATTERN, combineViaRoutes, viaTokens } from './via-router.mjs';
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
 const passageTypes = new Set(['chokepoint', 'airspace', 'sea_area']);
@@ -114,7 +116,7 @@ export function createRouter(compiledGraph) {
     if (nodeByLegacyId.has(str)) return nodeByLegacyId.get(str);
     if (direct) return direct;
 
-    const coordMatch = str.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    const coordMatch = str.match(COORDINATE_PATTERN);
     if (coordMatch) {
       const lon = normalizeLon(Number(coordMatch[1]));
       const lat = Number(coordMatch[2]);
@@ -144,7 +146,9 @@ export function createRouter(compiledGraph) {
     return null;
   }
 
-  function searchNodes({ q = '', type = '', limit = 20, endpoint = false } = {}) {
+  function searchNodes(options = {}) {
+    const { q = '', type = '', limit = 20, endpoint = false } =
+      typeof options === 'string' ? { q: options } : options;
     const query = fold(q);
     const matches = [];
     for (const n of nodes) {
@@ -287,14 +291,25 @@ export function createRouter(compiledGraph) {
     return out;
   }
 
+  function resolveVia(via) {
+    return viaTokens(via).map((value) => {
+      const node = resolveNode(value);
+      if (!node) {
+        throw Object.assign(new Error(`Unknown via node: ${value}`), { statusCode: 400 });
+      }
+      return node;
+    });
+  }
+
   function findRoutes({
     from,
     to,
     modes = ['sea', 'air', 'rail', 'road'],
     avoid = [],
+    via,
     maxRoutes = 8,
     includeGeometry = false,
-  }) {
+  }, blocksCountryPath) {
     const originNode = resolveNode(from);
     if (!originNode) throw new Error(`Unknown origin node: ${from}`);
     const destNode = resolveNode(to);
@@ -313,6 +328,8 @@ export function createRouter(compiledGraph) {
     avoidSet.delete(originNode.id);
     avoidSet.delete(destNode.id);
 
+    const viaNodes = resolveVia(via);
+    const viaIds = viaNodes.map((node) => node.id);
     const byMode = {
       sea: [],
       air: [],
@@ -322,9 +339,24 @@ export function createRouter(compiledGraph) {
       local: [],
     };
 
-    const opts = { avoidSet, includeGeometry };
+    const opts = { avoidSet, includeGeometry, blocksCountryPath };
+    let selected;
 
-    if (originNode.id === destNode.id) {
+    if (viaNodes.length) {
+      const blocksViaCountry = createCountryAvoidance(avoidSet);
+      const routeSegment = (from, to) => findRoutes({
+        from, to, modes: modeList, avoid: [...avoidSet], includeGeometry, maxRoutes: 24,
+      }, blocksViaCountry);
+      const combined = viaIds.some((id) => avoidSet.has(id))
+        ? { routes: [], byMode: {} }
+        : combineViaRoutes([originNode, ...viaNodes, destNode], routeSegment, maxRoutes, interleaveDiverseRoutes);
+      Object.assign(byMode, combined.byMode);
+      const itinerary = [originNode.id, ...viaIds, destNode.id].join('>');
+      selected = combined.routes.map((route, i) => ({
+        routeId: `${itinerary}|${route.mode}|${i + 1}`,
+        ...route,
+      }));
+    } else if (originNode.id === destNode.id) {
       byMode.local = routeLand(originNode, destNode, opts);
     } else {
       if (requestedModes.has('sea')) byMode.sea = routeSea(originNode, destNode, opts);
@@ -338,7 +370,7 @@ export function createRouter(compiledGraph) {
       }
     }
 
-    const selected = interleaveDiverseRoutes(byMode, maxRoutes).map((route, i) => ({
+    selected ??= interleaveDiverseRoutes(byMode, maxRoutes).map((route, i) => ({
       routeId: `${originNode.id}>${destNode.id}|${route.mode}|${i + 1}`,
       ...route,
       waypoints: buildWaypoints(route.nodeSequence, originNode, destNode),
@@ -372,15 +404,9 @@ export function createRouter(compiledGraph) {
       },
       straightLineKm,
       avoid: [...avoidSet],
+      ...(viaIds.length ? { via: viaIds } : {}),
       routes: selected,
-      countsByMode: {
-        sea: byMode.sea.length,
-        air: byMode.air.length,
-        'sea-air': byMode['sea-air'].length,
-        rail: byMode.rail.length,
-        road: byMode.road.length,
-        local: byMode.local.length,
-      },
+      countsByMode: Object.fromEntries(Object.entries(byMode).map(([mode, routes]) => [mode, routes.length])),
     };
   }
 
@@ -389,11 +415,15 @@ export function createRouter(compiledGraph) {
     to,
     modes = ['sea', 'air', 'rail', 'road'],
     avoid = [],
+    via,
     maxRoutes = 8,
     includeGeometry = false,
   }) {
     const baseline = findRoutes({ from, to, modes, avoid: [], maxRoutes: 12, includeGeometry });
     const disrupted = findRoutes({ from, to, modes, avoid, maxRoutes: 12, includeGeometry });
+    const explicitVia = viaTokens(via).length
+      ? findRoutes({ from, to, modes, avoid, via, maxRoutes, includeGeometry })
+      : null;
 
     const avoidSet = new Set(disrupted.avoid);
     const expandedAvoid = new Set(avoidSet);
@@ -444,6 +474,7 @@ export function createRouter(compiledGraph) {
       affected,
       alternatives: alternatives.slice(0, maxRoutes),
       landSubstitutions,
+      ...(explicitVia && { via: explicitVia.via, viaRoutes: explicitVia.routes }),
       impactSummary: {
         affectedBaselineRoutes: affected.length,
         totalBaselineRoutes: baseline.routes.length,
@@ -459,6 +490,7 @@ export function createRouter(compiledGraph) {
   return {
     resolveNode,
     resolveAvoid,
+    resolveVia,
     searchNodes,
     findRoutes,
     compareDisruption,

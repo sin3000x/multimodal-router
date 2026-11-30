@@ -76,6 +76,12 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.ok(egyptNodes.some((n) => n.id === 'EGCAI'));
     assert.ok(egyptNodes.some((n) => n.id === 'CAI'));
 
+    for (const q of ['土耳其', '土耳其梅尔辛', '梅尔辛']) {
+      const search = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q, endpoint: '1', limit: '8' })}`);
+      assert.equal(search.status, 200);
+      assert.ok((await search.json()).nodes.some(({ id, country }) => id === 'TRMER' && country === 'TR'), q);
+    }
+
     const graphNodesRes = await fetch(`${baseUrl}/v1/graph/nodes`);
     assert.equal(graphNodesRes.status, 200);
     const graphNodes = await graphNodesRes.json();
@@ -265,6 +271,66 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const geo = await geoRes.json();
     assert.equal(geo.type, 'FeatureCollection');
     assert.ok(Array.isArray(geo.features) && geo.features.length > 100);
+  } finally {
+    await service.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('HTTP via routes validate nodes and cache the canonical ordered itinerary', async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'mmr-via-srv-'));
+  const service = await createRouterService({ dbPath: join(tempDir, 'cache.sqlite') });
+  await new Promise((resolve) => service.server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${service.server.address().port}`;
+  const input = { from: 'CNSZX', to: 'AEDXB', avoid: 'CP_HORMUZ' };
+  const get = (path, params) => fetch(`${baseUrl}${path}?${params}`);
+  const post = (path, body) => fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  try {
+    const standard = await get('/v1/routes', new URLSearchParams(input));
+    const standardData = await standard.json();
+    assert.equal(standard.status, 200);
+    assert.equal(standardData.via, undefined);
+
+    const repeated = new URLSearchParams(input);
+    repeated.append('via', 'TRMER');
+    repeated.append('via', 'AEKLF');
+    const response = await get('/v1/routes', repeated);
+    const first = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(first.via, ['TRMER', 'AEKLF']);
+    assert.notEqual(first.meta.cache.key, standardData.meta.cache.key);
+
+    const alias = await post('/v1/routes', { ...input, via: ['梅尔辛', 'AEKLF'] });
+    const aliasData = await alias.json();
+    assert.equal(alias.status, 200);
+    assert.equal(aliasData.meta.cache.hit, true);
+    assert.equal(aliasData.meta.cache.key, first.meta.cache.key);
+
+    const reversed = await get('/v1/routes', new URLSearchParams({ ...input, via: 'AEKLF,TRMER' }));
+    const reversedData = await reversed.json();
+    assert.equal(reversed.status, 200);
+    assert.deepEqual(reversedData.via, ['AEKLF', 'TRMER']);
+    assert.notEqual(reversedData.meta.cache.key, first.meta.cache.key);
+
+    const compare = await get('/v1/routes/compare', new URLSearchParams({ ...input, via: 'TRMER' }));
+    const compared = await compare.json();
+    assert.equal(compare.status, 200);
+    assert.ok(compared.alternatives.some(({ destGateway }) => destGateway.id === 'AEKLF'));
+    assert.ok(compared.viaRoutes.some(({ mode }) => mode === 'sea-land'));
+
+    const badResponses = await Promise.all([
+      get('/v1/routes', new URLSearchParams({ ...input, via: 'TRMER,UNKNOWN_VIA' })),
+      post('/v1/routes', { ...input, via: ['TRMER', 'UNKNOWN_VIA'] }),
+    ]);
+    for (const bad of badResponses) {
+      assert.equal(bad.status, 400);
+      assert.equal((await bad.json()).error, 'Unknown via node: UNKNOWN_VIA');
+    }
   } finally {
     await service.close();
     rmSync(tempDir, { recursive: true, force: true });

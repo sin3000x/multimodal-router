@@ -1,0 +1,109 @@
+import { transferProfile } from './cost-model.mjs';
+
+export const COORDINATE_PATTERN = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
+
+export function viaTokens(via) {
+  if (Array.isArray(via)) return via;
+  if (via == null || via === '') return [];
+  if (typeof via !== 'string' || COORDINATE_PATTERN.test(via.trim())) return [via];
+  return via.split(',').map((value) => value.trim());
+}
+
+const SEGMENT_CANDIDATES_PER_MODE = 2;
+const routeMode = (mode) => mode === 'road' || mode === 'rail' ? 'land' : mode;
+const compareOptions = (a, b) => a.days - b.days || a.cost - b.cost || b.reliability - a.reliability;
+
+function segmentCandidates(routes) {
+  const counts = new Map();
+  return routes.toSorted((a, b) =>
+    a.metrics.transitDays - b.metrics.transitDays || a.metrics.costIndex - b.metrics.costIndex
+  ).filter((route) => {
+    const count = counts.get(route.mode) ?? 0;
+    counts.set(route.mode, count + 1);
+    return count < SEGMENT_CANDIDATES_PER_MODE;
+  });
+}
+
+function appendSegment(option, route, from, to) {
+  const { mode, modeLabel, metrics, legs } = route;
+  const trunks = legs.filter((leg) => leg.kind !== 'drayage');
+  const entryMode = trunks[0]?.mode ?? mode;
+  const exitMode = trunks.at(-1)?.mode ?? mode;
+  const transfer = option && transferProfile(option.exitMode, entryMode);
+  const changeMode = transfer && option.exitMode !== entryMode;
+  const transfers = option ? [...option.transfers] : [];
+  if (changeMode) {
+    transfers.push({ at: from, fromMode: option.exitMode, toMode: entryMode, ...transfer });
+  }
+  return {
+    routes: [...(option?.routes ?? []), route],
+    segments: [...(option?.segments ?? []), { from, to, mode, modeLabel, metrics, legs }],
+    transfers,
+    exitMode,
+    days: (option?.days ?? 0) + metrics.transitDays + (transfer?.dwellDays ?? 0),
+    cost: (option?.cost ?? 0) + metrics.costIndex + (transfer?.costIndex ?? 0),
+    reliability: Math.min(option?.reliability ?? 1, metrics.reliabilityScore),
+  };
+}
+
+export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) {
+  if (!(maxRoutes > 0)) return { byMode: {}, routes: [] };
+  let options = [null];
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1];
+    const to = points[i];
+    const candidates = segmentCandidates(routeSegment(from, to).routes);
+    const buckets = new Map();
+    for (const option of options) {
+      for (const route of candidates) {
+        const next = appendSegment(option, route, from.id, to.id);
+        const key = `${next.segments[0].mode}|${route.mode}|${next.exitMode}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(next);
+      }
+    }
+    // Keep a bounded set of prefixes for long waypoint lists. The entry/exit
+    // modes determine the next transfer and the outer modes preserve diversity.
+    options = [...buckets.values()].flatMap((bucket) => bucket.sort(compareOptions).slice(0, maxRoutes));
+    if (!options.length) break;
+  }
+
+  const byMode = {};
+  for (const option of options.sort(compareOptions)) {
+    const { routes, segments, transfers } = option;
+    const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
+    const sum = (key) => segments.reduce((total, segment) => total + segment.metrics[key], 0);
+    const reliabilityDrop = transfers.reduce((total, transfer) => total + transfer.reliabilityDrop, 0);
+    const joinPaths = (arrays, key) => arrays.reduce((path, part) => {
+      const sharesBoundary = path.length && key(path.at(-1)) === key(part[0]);
+      path.push(...(sharesBoundary ? part.slice(1) : part));
+      return path;
+    }, []);
+    (byMode[mode] ??= []).push({
+      mode,
+      modeLabel: segments.map((segment) => segment.modeLabel).join('+'),
+      likelihood: routes.every((route) => route.likelihood === 'primary') ? 'primary' : 'alternative',
+      originGateway: routes[0].originGateway,
+      destGateway: routes.at(-1).destGateway,
+      chokepoints: [...new Map(routes.flatMap((route) => route.chokepoints).map((cp) => [cp.id, cp])).values()],
+      nodeSequence: joinPaths(routes.map((route) => route.nodeSequence), (id) => id),
+      waypoints: joinPaths(routes.map((route, index) => route.waypoints.map((waypoint, waypointIndex, waypoints) =>
+        (index > 0 && waypointIndex === 0) || (index < routes.length - 1 && waypointIndex === waypoints.length - 1)
+          ? { ...waypoint, role: 'via' }
+          : waypoint
+      )), (waypoint) => waypoint?.id),
+      legs: segments.flatMap((segment) => segment.legs),
+      segments,
+      transfers,
+      metrics: {
+        distanceKm: +sum('distanceKm').toFixed(1),
+        transitDays: +option.days.toFixed(1),
+        costIndex: +option.cost.toFixed(2),
+        transferCount: sum('transferCount') + transfers.length,
+        reliabilityScore: +Math.max(0.4, option.reliability - reliabilityDrop).toFixed(2),
+      },
+      signature: routes.map((route) => route.signature).join('|'),
+    });
+  }
+  return { byMode, routes: selectRoutes(byMode, maxRoutes) };
+}

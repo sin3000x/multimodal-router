@@ -47,13 +47,25 @@ export const MODE_PROFILES = {
   },
 };
 
-// Placeholder estimates for sea-to-air transshipment (bonded devanning,
-// port-to-airport shuttle, customs transit, and air cargo build-up/screening).
-export const SEA_AIR_TRANSFER_PROFILE = {
-  dwellDays: 1.0, // placeholder estimate
-  costIndex: 3.5, // placeholder estimate
-  reliabilityDrop: 0.04, // placeholder estimate
+// Planning estimates for handling at a mode change.
+const TRANSFER_PROFILES = {
+  'air-sea': { dwellDays: 1.0, costIndex: 3.5, reliabilityDrop: 0.04 },
+  'land-sea': { dwellDays: 0.5, costIndex: 1.0, reliabilityDrop: 0.02 },
+  'air-land': { dwellDays: 0.5, costIndex: 1.5, reliabilityDrop: 0.025 },
+  'rail-road': { dwellDays: 0.35, costIndex: 0.35, reliabilityDrop: 0.015 },
 };
+
+const SAME_MODE_TRANSFER = { dwellDays: 0, costIndex: 0, reliabilityDrop: 0 };
+export const SEA_AIR_TRANSFER_PROFILE = TRANSFER_PROFILES['air-sea'];
+
+export function transferProfile(fromMode, toMode) {
+  if (fromMode === toMode) return SAME_MODE_TRANSFER;
+  const landMode = (mode) => mode === 'rail' || mode === 'road' ? 'land' : mode;
+  const modes = [fromMode, toMode];
+  const pair = modes.sort().join('-');
+  const grouped = modes.map(landMode).sort().join('-');
+  return TRANSFER_PROFILES[pair] ?? TRANSFER_PROFILES[grouped] ?? SAME_MODE_TRANSFER;
+}
 
 export const GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'KW', 'BH', 'OM']);
 

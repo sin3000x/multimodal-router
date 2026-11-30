@@ -16,11 +16,73 @@ import {
   SEA_AIR_MIN_SEA_SHARE,
 } from '../src/engine/sea-air-router.mjs';
 import { createRouteCache } from '../src/cache/route-cache.mjs';
-import { crossesOpenSea } from '../src/engine/land-mask.mjs';
+import { createCountryAvoidance, crossesOpenSea } from '../src/engine/land-mask.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const graph = JSON.parse(await readFile(join(ROOT_DIR, 'data', 'compiled', 'graph.json'), 'utf8'));
 const router = createRouter(graph);
+
+test('An ordered via itinerary combines modes, retains legs, and applies land country avoidance', () => {
+  const input = { from: 'CNSZX', to: 'AEDXB', via: 'port:TRMER', avoid: ['CP_HORMUZ'], includeGeometry: true };
+  const result = router.findRoutes(input);
+  assert.deepEqual(result.via, ['TRMER']);
+  const route = result.routes.find((route) => route.mode === 'sea-land');
+  assert.ok(route);
+  assert.deepEqual(route.segments.map(({ from, to, mode }) => [from, to, mode]), [
+    ['CNSNZ', 'TRMER', 'sea'], ['TRMER', 'AEDXB', 'road'],
+  ]);
+  assert.deepEqual(route.legs, route.segments.flatMap((segment) => segment.legs));
+  assert.ok(route.legs.every(({ geometry }) => geometry?.length >= 2));
+  assert.equal(route.waypoints.filter(({ role }) => role === 'via')[0].id, 'TRMER');
+  assert.ok(result.routes.every(({ nodeSequence }) => !nodeSequence.includes('CP_HORMUZ')));
+  const [sea, road] = route.segments.map(({ metrics }) => metrics);
+  const [transfer] = route.transfers;
+  assert.equal(transfer.at, 'TRMER');
+  assert.equal(route.metrics.transitDays, +(sea.transitDays + road.transitDays + transfer.dwellDays).toFixed(1));
+  assert.equal(route.metrics.costIndex, +(sea.costIndex + road.costIndex + transfer.costIndex).toFixed(2));
+  assert.equal(route.metrics.reliabilityScore, +(Math.min(sea.reliabilityScore, road.reliabilityScore) - transfer.reliabilityDrop).toFixed(2));
+
+  const avoidingSyria = router.findRoutes({ ...input, avoid: ['CP_HORMUZ', 'SY'] });
+  const rerouted = avoidingSyria.routes.find((route) => route.mode === 'sea-land');
+  assert.ok(rerouted.segments[1].metrics.distanceKm > road.distanceKm);
+  const crossesSyria = createCountryAvoidance(new Set(['SY']));
+  const crossesIraq = createCountryAvoidance(new Set(['IQ']));
+  assert.ok(route.segments[1].legs.some(({ geometry }) => crossesSyria(geometry)));
+  assert.ok(rerouted.segments[1].legs.every(({ geometry }) => !crossesSyria(geometry)));
+  assert.ok(rerouted.segments[1].legs.some(({ geometry }) => crossesIraq(geometry)));
+  const avoidingBoth = router.findRoutes({ ...input, avoid: ['CP_HORMUZ', 'SY', 'IQ'] });
+  assert.ok(avoidingBoth.routes.length > 0);
+  assert.ok(avoidingBoth.routes.every((route) => !route.segments.some(({ mode }) => mode === 'road' || mode === 'rail')));
+
+  const avoidingMalacca = router.findRoutes({ ...input, modes: ['sea', 'road'], avoid: ['CP_HORMUZ', 'CP_MALACCA'] });
+  assert.ok(avoidingMalacca.routes.some((route) => route.mode === 'sea-land'));
+  assert.ok(avoidingMalacca.routes.every(({ nodeSequence }) => !nodeSequence.includes('CP_MALACCA')));
+
+  const compare = router.compareDisruption(input);
+  assert.deepEqual(compare.viaRoutes, result.routes);
+  const builtIn = compare.alternatives.find((route) => route.destGateway.id === 'AEKLF');
+  assert.equal(builtIn.metrics.transitDays, 15.9);
+  assert.equal(builtIn.metrics.costIndex, 13.68);
+  const { via, viaRoutes, ...originalCompareFields } = compare;
+  assert.deepEqual(originalCompareFields, router.compareDisruption({ ...input, via: [] }));
+});
+
+test('Via accepts endpoint aliases, keeps waypoint order, and validates each node', () => {
+  for (const q of ['土耳其', '梅尔辛', '土耳其梅尔辛']) {
+    assert.ok(router.searchNodes(q).some(({ id, country }) => id === 'TRMER' && country === 'TR'), q);
+  }
+  const input = { from: 'CNSZX', to: 'AEDXB', via: ['梅尔辛', 'AEKLF'], modes: ['sea', 'road'] };
+  const result = router.findRoutes(input);
+  assert.deepEqual(result.via, ['TRMER', 'AEKLF']);
+  assert.ok(result.routes.length > 0);
+  for (const { segments } of result.routes) {
+    assert.deepEqual(segments.map(({ to }) => to), ['TRMER', 'AEKLF', 'AEDXB']);
+  }
+  assert.deepEqual(result, router.findRoutes({ ...input, via: 'TRMER,AEKLF' }));
+  assert.throws(() => router.findRoutes({ ...input, via: ['TRMER', 'UNKNOWN_VIA'] }),
+    { message: 'Unknown via node: UNKNOWN_VIA', statusCode: 400 });
+  assert.deepEqual(router.findRoutes({ ...input, via: ['TRMER'], avoid: 'TRMER' }).routes, []);
+});
 
 test('Node IDs reuse ISO-3166-1, IATA, and UN/LOCODE standard codes without synthetic prefixes', () => {
   const badPrefixes = /^(UNLOC_|IATA_|CITY_|PORT_|AP_|CTY_)/;
