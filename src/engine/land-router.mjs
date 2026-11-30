@@ -24,7 +24,7 @@ export function createLandRouter(graph) {
     }
   }
 
-  function dijkstraLand(startId, endId, avoidSet, penalizedEdges = new Map()) {
+  function dijkstraLand(startId, endId, avoidSet, penalizedEdges, edgeIsBlocked) {
     const dist = new Map([[startId, 0]]);
     const prev = new Map();
     const visited = new Set();
@@ -40,6 +40,7 @@ export function createLandRouter(graph) {
       for (const edge of adj.get(u) ?? []) {
         if (visited.has(edge.to)) continue;
         if (avoidSet.has(edge.to) || avoidSet.has(edge.id) || avoidSet.has(edge.baseId)) continue;
+        if (edgeIsBlocked?.(edge)) continue;
         const factor = penalizedEdges.get(edge.baseId ?? edge.id) ?? 1;
         const nd = d + edge.distanceKm * factor;
         if (nd < (dist.get(edge.to) ?? Infinity)) {
@@ -157,8 +158,18 @@ export function createLandRouter(graph) {
     };
   }
 
-  return function routeLand(originNode, destNode, { avoidSet = new Set(), includeGeometry = false, maxAlternatives = 4 } = {}) {
+  return function routeLand(originNode, destNode, {
+    avoidSet = new Set(), includeGeometry = false, maxAlternatives = 4, blocksCountryPath,
+  } = {}) {
     const results = new Map();
+    const coords = (node) => [node.lon, node.lat];
+    const edgeIsBlocked = blocksCountryPath && ((edge) => {
+      const from = nodeById.get(edge.from);
+      const to = nodeById.get(edge.to);
+      return avoidSet.has(from?.country) || avoidSet.has(to?.country) ||
+        blocksCountryPath(edge.coords ?? [coords(from), coords(to)]);
+    });
+    if (blocksCountryPath && (avoidSet.has(originNode.country) || avoidSet.has(destNode.country))) return [];
 
     // Local same-city / cross-border direct road shortcut if within 250 km
     if (originNode.id === destNode.id) {
@@ -200,7 +211,7 @@ export function createLandRouter(graph) {
     // 1. K-shortest search on curated rail/road corridor network via iterative edge penalties
     const penalties = new Map();
     for (let k = 0; k < maxAlternatives; k++) {
-      const edgeList = dijkstraLand(originNode.id, destNode.id, avoidSet, penalties);
+      const edgeList = dijkstraLand(originNode.id, destNode.id, avoidSet, penalties, edgeIsBlocked);
       if (!edgeList) break;
 
       const candidate = buildLandCandidate(originNode, destNode, edgeList, {
@@ -233,6 +244,7 @@ export function createLandRouter(graph) {
         maxRoadKm: maxAllowedKm,
         includeGeometry,
         avoidSet,
+        blocksCountryPath,
       });
       if (roadPath && roadPath.distanceKm <= maxAllowedKm) {
         const corridor = sameCountry ? '干线公路网' : '跨国干线公路';
@@ -278,6 +290,7 @@ export function createLandRouter(graph) {
       directKm <= 350 &&
       results.size === 0 &&
       (!graph.roadnet || (originNode.roadVertexId == null && destNode.roadVertexId == null)) &&
+      !blocksCountryPath?.([coords(originNode), coords(destNode)]) &&
       !crossesOpenSea([originNode.lon, originNode.lat], [destNode.lon, destNode.lat])
     ) {
       const legs = [

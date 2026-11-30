@@ -46,7 +46,7 @@
 
 - **三级命中链**：L1 内存 LRU（默认上限 2,000 条）→ L2 SQLite 持久化（`var/route-cache.sqlite`）→ Single-Flight 并发去重。
 - **响应元信息**：`meta.cache` 返回 `hit`、`layer`（`memory` / `sqlite` / `inflight` / `miss`）与 `key`。
-- **版本隔离**：所有缓存键绑定编译指纹 `graphVersion`，图谱重新构建后自动失效旧缓存，无需手动清理。
+- **版本隔离**：缓存键绑定编译指纹 `graphVersion`、路由版本 `ROUTING_VERSION` 和有序的 `via` 列表。
 
 ### 5. HTTP 状态码与错误格式
 
@@ -70,7 +70,7 @@
 
 根据起终点、运输方式和避让条件，计算多式联运候选路径与时效/里程/成本指标。
 
-> **说明**：同时支持 POST（JSON Body）与 GET（Query 参数，数组使用英文逗号分隔，如 modes=sea,air&avoid=CP_SUEZ）。
+> **说明**：可用 `/v1/routes?from=CNSZX&via=TRMER&to=AEDXB&avoid=CP_HORMUZ` 计算经梅尔辛的方案。若某段无满足条件的路径，整条途经方案为空。
 
 **请求参数**
 
@@ -82,6 +82,7 @@
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。起终点仍为必经点；GET 请求可用英文逗号分隔。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
+| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 
 **请求示例**
 
@@ -128,8 +129,10 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `origin / destination` | `object` | 归一化后的起终点信息（含 id、type、code、codeStandard、name_zh、name_en、lon、lat）。 |
 | `straightLineKm` | `number` | 起终点间大圆直线距离（公里）。 |
 | `avoid` | `string[]` | 本次生效的避让 ID 列表。 |
-| `countsByMode` | `object` | 各运输方式（sea、air、sea-air、rail、road、local）命中的候选路径总数。 |
+| `via` | `string[]` | 指定中转时返回，按请求顺序列出归一化节点 ID。 |
+| `countsByMode` | `object` | 各运输方式命中的候选路径数量。指定 via 时还包含实际拼接出的运输组合。 |
 | `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。 |
+| `routes[].segments / transfers` | `object[]` | 指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。可靠度取各段最低值，再减换装扣分。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。 |
 | `meta.cache` | `object` | 缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。 |
 
 **返回示例**
@@ -212,7 +215,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 
 对比无阻断基线路径与指定节点、咽喉或空域受阻后的绕行及陆路替代方案，量化时效与成本影响。
 
-> **说明**：避让 CP_SUEZ / CP_BAB 会自动联动耦合通道；避让 AS_RUSSIA / AS_MIDEAST 会触发空运绕飞检测。基线与绕行组内部各自计算最多 12 条路径后再按 maxRoutes 截断。
+> **说明**：基线与引擎自带绕行组各计算最多 12 条路径后按 maxRoutes 截断。传入 via 时，同一响应还会返回在相同避让条件下经指定中转点计算的 viaRoutes。
 
 **请求参数**
 
@@ -224,6 +227,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算，起终点仍为必经点。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
+| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 
 **请求示例**
 
@@ -277,6 +281,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cai
 | `affected[]` | `object[]` | 基线路径中经由避让节点、咽喉或空域（含耦合通道）的受影响路径。 |
 | `alternatives[]` | `object[]` | 绕行后的海运/空运备选方案，附加 deltaDays（天数变化）与 costMultiplier（成本倍率）。 |
 | `landSubstitutions[]` | `object[]` | 铁路/公路等陆路替代方案，同样附加 deltaDays 与 costMultiplier。 |
+| `via / viaRoutes[]` | `string[] / object[]` | 指定 via 时返回归一化的中转点和按避让条件计算的途经方案，供与 alternatives、landSubstitutions 并列对比。 |
 | `impactSummary` | `object` | 影响汇总：affectedBaselineRoutes、totalBaselineRoutes、seaCutOff、seaDetoured、survivingSeaCount、bestAlternativeDays、bestLandDays。 |
 | `meta.cache` | `object` | 缓存命中信息。 |
 
@@ -350,7 +355,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cai
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `pairs` | `Array<{from, to, modes?, avoid?}>` | 可选 | `预置 87 条 OD` | 起终点对数组。每项可单独覆盖全局的 modes 与 avoid。 |
+| `pairs` | `Array<{from, to, via?, modes?, avoid?}>` | 可选 | `预置 87 条 OD` | 起终点对数组。每项可指定有序中转点 via，并单独覆盖全局的 modes 与 avoid。 |
 | `avoidScenarios` | `string[][]` | 可选 | `[[]]` | 避让场景列表，每项为一组途经节点、咽喉或空域 ID，将与 pairs 做笛卡尔积预热。 |
 | `modes` | `string[]` | 可选 | `["sea","air","rail","road"]` | 默认启用的运输方式数组（当单条 pair 未指定 modes 时生效）。 |
 | `maxRoutes` | `number` | 可选 | `8` | 每组场景计算的路径上限，范围 1–24。 |

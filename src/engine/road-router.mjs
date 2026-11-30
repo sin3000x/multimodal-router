@@ -115,7 +115,7 @@ export function createRoadRouter(graph) {
   let currentStamp = 0;
   const heap = new MinHeap();
 
-  function findRoadPath(fromNode, toNode, { maxRoadKm = 6500, includeGeometry = false, avoidSet } = {}) {
+  function findRoadPath(fromNode, toNode, { maxRoadKm = 6500, includeGeometry = false, avoidSet, blocksCountryPath } = {}) {
     if (!fromNode || !toNode) return null;
     const startSnap =
       fromNode.roadVertexId != null
@@ -129,6 +129,11 @@ export function createRoadRouter(graph) {
     if (!startSnap || !endSnap) return null;
     const u0 = startSnap.id;
     const v0 = endSnap.id;
+    if (blocksCountryPath && [
+      [[fromNode.lon, fromNode.lat], [vertices[u0].lon, vertices[u0].lat]],
+      [[vertices[v0].lon, vertices[v0].lat], [toNode.lon, toNode.lat]],
+    ].some(blocksCountryPath)) return null;
+    const blockedEdges = new Map();
     const blockedVertices = new Set();
     for (const id of avoidSet ?? []) {
       const vertex = borderById.get(id);
@@ -184,6 +189,12 @@ export function createRoadRouter(graph) {
         const edge = edges[adj.edgeId];
         const nextG = gU + edge.distanceKm;
         if (nextG > maxRoadKm) continue;
+        if (blocksCountryPath) {
+          if (!blockedEdges.has(adj.edgeId)) {
+            blockedEdges.set(adj.edgeId, avoidSet?.has(edge.cc) || blocksCountryPath(edge.coords));
+          }
+          if (blockedEdges.get(adj.edgeId)) continue;
+        }
 
         if (seenStamp[adj.to] !== stamp || nextG < gScore[adj.to]) {
           seenStamp[adj.to] = stamp;

@@ -32,6 +32,7 @@ for (const feature of countriesGeo.features ?? []) {
       if (y > maxY) maxY = y;
     }
     POLYGONS.push({
+      country: feature.properties?.['ISO3166-1-Alpha-2'],
       outer,
       holes: poly.slice(1),
       minX,
@@ -55,6 +56,39 @@ function pointInRing(lon, lat, ring) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+export function createCountryAvoidance(countries) {
+  const polygons = POLYGONS.filter((polygon) => countries.has(polygon.country));
+  if (!polygons.length) return undefined;
+
+  function crossesBoundary(a, b, ring) {
+    const side = ([x, y], [u, v], [s, t]) => (u - x) * (t - y) - (v - y) * (s - x);
+    return ring.some((c, i) => {
+      const d = ring[(i + 1) % ring.length];
+      if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) ||
+          Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) return false;
+      return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+    });
+  }
+
+  return (coords) => polygons.some((p) => coords.some(([lon, lat], i) => {
+    const x = normalizeLon(lon);
+    if (x >= p.minX && x <= p.maxX && lat >= p.minY && lat <= p.maxY &&
+        pointInRing(x, lat, p.outer) && !p.holes.some((hole) => pointInRing(x, lat, hole))) return true;
+    if (i === 0) return false;
+    const [previousLon, previousLat] = coords[i - 1];
+    const ax = normalizeLon(previousLon);
+    const bx = ax + normalizeLon(x - ax);
+    const offsets = bx > 180 ? [0, -360] : bx < -180 ? [0, 360] : [0];
+    return offsets.some((offset) => {
+      const a = [ax + offset, previousLat];
+      const b = [bx + offset, lat];
+      if (Math.max(a[0], b[0]) < p.minX || Math.min(a[0], b[0]) > p.maxX ||
+          Math.max(a[1], b[1]) < p.minY || Math.min(a[1], b[1]) > p.maxY) return false;
+      return crossesBoundary(a, b, p.outer) || p.holes.some((hole) => crossesBoundary(a, b, hole));
+    });
+  }));
 }
 
 function distToSegmentKm(lon, lat, a, b) {

@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { viaTokens } from '../engine/via-router.mjs';
 
 // Routing changes can invalidate cached results even when the graph is unchanged.
-const ROUTING_VERSION = 12;
+const ROUTING_VERSION = 13;
 
 function canonicalParams(params = {}) {
   const normList = (v) =>
@@ -12,6 +13,7 @@ function canonicalParams(params = {}) {
   return {
     from: String(params.from ?? '').trim(),
     to: String(params.to ?? '').trim(),
+    via: viaTokens(params.via).map((value) => typeof value === 'string' ? value.trim() : value),
     modes: normList(params.modes ?? ['sea', 'air', 'rail', 'road']),
     avoid: normList(params.avoid ?? []),
     maxRoutes: Number(params.maxRoutes ?? 8),

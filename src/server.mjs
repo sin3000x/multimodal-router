@@ -140,6 +140,7 @@ export async function createRouterService({
       );
     }
     const avoid = router.resolveAvoid(parseList(raw.avoid, []));
+    const via = router.resolveVia(raw.via).map((node) => node.type === 'custom' ? node : node.id);
     const maxRoutes = Math.max(1, Math.min(24, Number(raw.maxRoutes ?? 8) || 8));
     const includeGeometry = parseBool(raw.includeGeometry, false);
     return {
@@ -148,12 +149,21 @@ export async function createRouterService({
       params: {
         from: origin.id,
         to: dest.id,
+        via,
         modes: modes.length ? modes : ['sea', 'air', 'rail', 'road'],
         avoid,
         maxRoutes,
         includeGeometry,
       },
     };
+  }
+
+  async function readRouteRequest(req, url) {
+    if (req.method === 'POST') return readJsonBody(req);
+    const raw = Object.fromEntries(url.searchParams.entries());
+    const vias = url.searchParams.getAll('via');
+    if (vias.length > 1) raw.via = vias;
+    return raw;
   }
 
   async function handleRequest(req, res) {
@@ -296,10 +306,7 @@ export async function createRouterService({
       }
 
       if ((req.method === 'GET' || req.method === 'POST') && pathname === '/v1/routes') {
-        const raw =
-          req.method === 'POST'
-            ? await readJsonBody(req)
-            : Object.fromEntries(url.searchParams.entries());
+        const raw = await readRouteRequest(req, url);
         const { origin, dest, params } = canonicalRouteParams(raw);
         const { value, cache: cacheInfo } = await cache.getOrCompute('routes', params, () =>
           router.findRoutes({ ...params, from: origin, to: dest })
@@ -309,10 +316,7 @@ export async function createRouterService({
       }
 
       if ((req.method === 'GET' || req.method === 'POST') && pathname === '/v1/routes/compare') {
-        const raw =
-          req.method === 'POST'
-            ? await readJsonBody(req)
-            : Object.fromEntries(url.searchParams.entries());
+        const raw = await readRouteRequest(req, url);
         const { origin, dest, params } = canonicalRouteParams(raw);
         const { value, cache: cacheInfo } = await cache.getOrCompute('compare', params, () =>
           router.compareDisruption({ ...params, from: origin, to: dest })
@@ -339,6 +343,7 @@ export async function createRouterService({
             const { origin, dest, params } = canonicalRouteParams({
               from: pair.from,
               to: pair.to,
+              via: pair.via,
               modes: pair.modes ?? body.modes,
               avoid: pair.avoid ?? avoid,
               maxRoutes,

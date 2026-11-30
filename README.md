@@ -80,7 +80,7 @@ npm run service:logs     # 查看最近日志
 - `GET /v1/graph/nodes` — 全量带坐标图谱节点列表
 - `GET /v1/graph/links` — 全量海运航段与陆铁走廊坐标连线
 - `GET /v1/chokepoints` — 规范咽喉与空域列表（附带预计算受影响线路数）
-- `GET / POST /v1/routes` — 多式联运多路径计算（参数：`from`, `to`, `modes`, `avoid`, `maxRoutes`, `includeGeometry`）
+- `GET / POST /v1/routes` — 多式联运多路径计算，支持通过 `via` 指定有序中转点（如 `from=CNSZX&via=TRMER&to=AEDXB&avoid=CP_HORMUZ`）
 - `GET / POST /v1/routes/compare` — 基线 vs 咽喉受阻对比分析（返回 `affected`, `alternatives`, `landSubstitutions`, `impactSummary` 及 `deltaDays` / `costMultiplier`）
 - `POST /v1/precompute` — 触发指定 OD 与场景批量预热
 - `GET /v1/snapshots/risk-radar` — 导出与 `supply-chain-risk-radar/network.mjs` 兼容的 `{ nodes, lanes, meta }` 快照
