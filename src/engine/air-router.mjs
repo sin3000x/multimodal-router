@@ -182,6 +182,7 @@ export function createAirRouter(graph) {
     }
 
     const hitUserAvoid = gcCrossed.some((id) => avoidSet.has(id));
+    const hitDefaultClosed = checkDefaultClosed && gcPts.some((pt) => pointInDefaultClosed(pt));
     const minLon = Math.min(fromAp.lon, toAp.lon) - 12;
     const maxLon = Math.max(fromAp.lon, toAp.lon) + 12;
     const flyingWest = toAp.lon < fromAp.lon;
@@ -200,12 +201,22 @@ export function createAirRouter(graph) {
       if (pointsCrossRestricted(coords, userBlocked, checkDefaultClosed)) continue;
 
       if (!best || distanceKm < best.distanceKm) {
+        // Cost strategy (annotate-only for default closed airspace):
+        // Permanent Ukraine conflict airspace detours are already priced by the longer
+        // detoured distanceKm in estimateLegMetrics (14.0/1000km & speedKmh=820).
+        // Only ad-hoc user-avoided airspace sets detouredAirspace=true to add the
+        // extra ATC/slot/permit overhead (airwayDetourDays/airwayDetourCost), avoiding
+        // double-counting on baseline flights.
         best = {
           distanceKm: +distanceKm.toFixed(1),
           airspaces: crossedAirspacesForPoints(coords),
           coords,
           detouredAirspace: hitUserAvoid,
-          detourReason: hitUserAvoid ? '空中走廊绕飞' : null,
+          detourReason: hitUserAvoid
+            ? '空中走廊绕飞'
+            : hitDefaultClosed
+              ? '绕飞乌克兰冲突空域'
+              : null,
         };
       }
     }
@@ -524,7 +535,7 @@ export function createAirRouter(graph) {
             thinRoute: opt.e2.carriers === 1 && !opt.e2.isFreighter,
           },
         ],
-        { includeGeometry, isPrimary: results.size === 0 }
+        { includeGeometry, isPrimary: results.size === 0, detourReason: seg1.detourReason || seg2.detourReason || null }
       );
       if (!results.has(candidate.signature)) results.set(candidate.signature, candidate);
     }
@@ -570,7 +581,7 @@ export function createAirRouter(graph) {
             { from: opt.h1, to: opt.h2, distanceKm: s2.distanceKm, airspaces: s2.airspaces, coords: s2.coords, detouredAirspace: s2.detouredAirspace },
             { from: opt.h2, to: da.airport, distanceKm: s3.distanceKm, airspaces: s3.airspaces, coords: s3.coords, detouredAirspace: s3.detouredAirspace },
           ],
-          { includeGeometry, isPrimary: true }
+          { includeGeometry, isPrimary: true, detourReason: s1.detourReason || s2.detourReason || s3.detourReason || null }
         );
         results.set(candidate.signature, candidate);
         break;

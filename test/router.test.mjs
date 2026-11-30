@@ -506,3 +506,17 @@ test('Regional origin airports can connect 1-stop via domestic hubs without regr
     `expected domestic hub transfer for HSC -> JFK, got ${regional.routes.map((r) => r.viaHub?.id).join(', ')}`
   );
 });
+
+test('Default Ukraine airspace detour sets detourReason while user AS_RUSSIA avoid preserves corridor label', () => {
+  const wawDxb = router.findRoutes({ from: 'WAW', to: 'DXB', modes: ['air'], maxRoutes: 6 });
+  const direct = wawDxb.routes.find((r) => r.signature === 'air:WAW:DIRECT:DXB');
+  assert.ok(direct, 'expected WAW -> DXB direct flight');
+  assert.equal(direct.detourReason, '绕飞乌克兰冲突空域');
+
+  for (const [from, to] of [['FRA', 'PVG'], ['HND', 'LHR']]) {
+    const res = router.findRoutes({ from, to, modes: ['air'], avoid: ['AS_RUSSIA'], maxRoutes: 6 });
+    const directDetour = res.routes.find((r) => r.signature === `air:${from}:DIRECT:${to}`);
+    assert.ok(directDetour, `expected ${from} -> ${to} direct corridor detour`);
+    assert.equal(directDetour.detourReason, '空中走廊绕飞');
+  }
+});
