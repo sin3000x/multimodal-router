@@ -8,10 +8,11 @@ export const SEA_AIR_PORT_AIRPORT_MAX_KM = 60;
 // Middle East hubs on shorter corridors (e.g. INBOM->NLAMS via DXB 2151 km / 29%).
 export const SEA_AIR_MIN_SEA_KM = 2000;
 export const SEA_AIR_MIN_SEA_SHARE = 0.25;
-// Loose actual-distance detour guard: East China -> Europe via DXB/DOH measures 1.71-1.82
-// (legitimate sea-air corridor around Malacca/Sri Lanka), so 1.8 blocks extreme detours
-// (>= 1.85, e.g. CNSHA->ORD via JFK/DXB/IST/AMS) while sea-share, bracket, and Pareto do the rest.
-export const SEA_AIR_MAX_ACTUAL_DETOUR_RATIO = 1.8;
+// Loose actual-distance detour guard: East China -> Hamburg via DXB measures ~1.82
+// (legitimate sea-air corridor around Malacca/Sri Lanka), so 2.0 blocks extreme detours
+// (> 2.0, e.g. CNSNZ->KENBO via IST 2.096, CNSHA->ORD via IST 2.092 / AMS 2.316) while
+// sea-share, bracket, and Pareto do the rest.
+export const SEA_AIR_MAX_ACTUAL_DETOUR_RATIO = 2.0;
 const ROAD_CIRCUITY = 1.25;
 
 // Curated global sea-to-air transshipment hubs: [airportIata, preferredPortIds[]]
@@ -142,8 +143,9 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
       //    and routeAir originates at `airport` directly (origin drayage = 0); transferLeg is the sole
       //    port-to-airport drayage leg (with isSeaAirTransfer: true).
       // 2. Hub fixed handling overlap: scoreRoute treats the first air trunk leg as isTransfer=true
-      //    (mainLegIndex > 0), deducting SEA_AIR_OVERLAP_DEDUCTION (0.6d / 1.5 cost = air fixed minus
-      //    air transfer) because air-origin acceptance/build-up is already covered by SEA_AIR_TRANSFER_PROFILE.
+      //    (mainLegIndex > 0), switching its fixed handling from fixedDwellDays/baseCost (1.2d / 4.0)
+      //    to transferDwellDays/transferCost (0.6d / 2.5), a 0.6d / 1.5 cost reduction because
+      //    air-origin acceptance/build-up is already covered by SEA_AIR_TRANSFER_PROFILE.
       const seaLegOptions = seaRoute.legOptions ?? seaRoute.legs.map(() => ({}));
       const airLegOptions = airRoute.legOptions ?? airRoute.legs.map(() => ({}));
       const legOptions = [

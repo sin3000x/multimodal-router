@@ -55,16 +55,6 @@ export const SEA_AIR_TRANSFER_PROFILE = {
   reliabilityDrop: 0.04, // placeholder estimate
 };
 
-// When sea and air sub-routes are stitched into a single sea-air route,
-// scoreRoute marks the first air trunk leg as isTransfer=true (mainLegIndex > 0),
-// switching its fixed handling from air.fixedDwellDays/baseCost (1.2d / 4.0) to
-// air.transferDwellDays/transferCost (0.6d / 2.5). This avoids double-counting
-// air-origin acceptance/build-up already priced in SEA_AIR_TRANSFER_PROFILE.
-export const SEA_AIR_OVERLAP_DEDUCTION = {
-  dwellDays: +(MODE_PROFILES.air.fixedDwellDays - MODE_PROFILES.air.transferDwellDays).toFixed(2), // 0.6
-  costIndex: +(MODE_PROFILES.air.baseCost - MODE_PROFILES.air.transferCost).toFixed(2), // 1.5
-};
-
 export const GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'KW', 'BH', 'OM']);
 
 export function borderPenalty(fromCountry, toCountry) {

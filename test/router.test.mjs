@@ -9,7 +9,7 @@ import { createRouter } from '../src/engine/router.mjs';
 import { createRoadRouter } from '../src/engine/road-router.mjs';
 import { createSeaRouter } from '../src/engine/sea-router.mjs';
 import { createAirRouter } from '../src/engine/air-router.mjs';
-import { estimateLegMetrics, SEA_AIR_OVERLAP_DEDUCTION } from '../src/engine/cost-model.mjs';
+import { estimateLegMetrics, MODE_PROFILES } from '../src/engine/cost-model.mjs';
 import {
   SEA_AIR_MAX_ACTUAL_DETOUR_RATIO,
   SEA_AIR_MIN_SEA_KM,
@@ -672,7 +672,7 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
     'INBOM->NLAMS should include DXB or DOH sea-air route'
   );
 
-  // 2. CNSZX -> 内罗毕: all bracketed, DXB retained, no short-sea PVG primary
+  // 2. CNSZX -> 内罗毕: all bracketed, DXB retained, no short-sea PVG, extreme detour IST (~2.096) excluded
   const szxNbo = router.findRoutes({
     from: 'CNSZX',
     to: '内罗毕',
@@ -682,8 +682,9 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   const { seaAir: szxNboSa } = assertBracketAndDetour(szxNbo);
   assert.ok(szxNboSa.some((r) => r.viaHub?.id === 'DXB'), 'CNSZX->内罗毕 should retain DXB');
   assert.ok(!szxNboSa.some((r) => r.viaHub?.id === 'PVG'), 'CNSZX->内罗毕 must not return short-sea PVG');
+  assert.ok(!szxNboSa.some((r) => r.viaHub?.id === 'IST'), 'CNSZX->内罗毕 must exclude extreme detour IST (~2.096)');
 
-  // 3. CNSHA -> ORD & CNSNZ -> USNYC: all returned routes satisfy bracket & <= 1.8 detour; extreme detours (>= 1.85) filtered
+  // 3. CNSHA -> ORD & CNSNZ -> USNYC: all returned routes satisfy bracket & <= 2.0 detour; extreme detours (> 2.0) filtered
   const shaOrd = router.findRoutes({
     from: 'CNSHA',
     to: 'ORD',
@@ -692,8 +693,8 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   });
   const { seaAir: shaOrdSa } = assertBracketAndDetour(shaOrd);
   assert.ok(shaOrdSa.some((r) => r.viaHub?.id === 'LAX'), 'CNSHA->ORD should retain LAX');
-  for (const blockedHub of ['DXB', 'DOH', 'JFK', 'IST', 'AMS']) {
-    assert.ok(!shaOrdSa.some((r) => r.viaHub?.id === blockedHub), `CNSHA->ORD should filter extreme detour ${blockedHub}`);
+  for (const blockedHub of ['DXB', 'DOH', 'IST', 'AMS']) {
+    assert.ok(!shaOrdSa.some((r) => r.viaHub?.id === blockedHub), `CNSHA->ORD should filter detour ${blockedHub}`);
   }
 
   const szxNyc = router.findRoutes({
@@ -704,7 +705,19 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   });
   assertBracketAndDetour(szxNyc);
 
-  // 4. Detour boundary: ~1.7-1.78 East China -> Europe via DXB retained; CNSNZ->NLAMS via DXB retained
+  // 4. Detour boundary: CNSHA->DEHAM via DXB (~1.82) retained under 2.0 guard; CNSNZ->NLAMS & CNSHA->NLAMS via DXB retained
+  const shaHam = router.findRoutes({
+    from: 'CNSHA',
+    to: 'DEHAM',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: shaHamSa } = assertBracketAndDetour(shaHam);
+  assert.ok(
+    shaHamSa.some((r) => r.viaHub?.id === 'DXB'),
+    'CNSHA->DEHAM via DXB (~1.82 actual detour) should be retained under 2.0 guard'
+  );
+
   const szxAms = router.findRoutes({
     from: 'CNSNZ',
     to: 'NLAMS',
@@ -723,7 +736,7 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   const { seaAir: shaAmsSa } = assertBracketAndDetour(shaAms);
   assert.ok(
     shaAmsSa.some((r) => r.viaHub?.id === 'DXB'),
-    'CNSHA->NLAMS via DXB (~1.777 actual detour) should be retained under 1.8 guard'
+    'CNSHA->NLAMS via DXB (~1.777 actual detour) should be retained under 2.0 guard'
   );
 
   // 5. Sub-route legOptions reuse & overlap deduction check on CNSZX -> 内罗毕 via DXB
@@ -758,24 +771,26 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   const sumDays = seaSub.metrics.transitDays + transferMetrics.transitDays + airSub.metrics.transitDays;
   const sumCost = seaSub.metrics.costIndex + transferMetrics.costIndex + airSub.metrics.costIndex;
 
-  // Sea-air must not be lower than independent (sea + transfer + air) minus the explicit overlap deduction
-  // (0.6d / 1.5 cost from air fixed handling -> transfer handling on the first air trunk leg).
+  const overlapDays = +(MODE_PROFILES.air.fixedDwellDays - MODE_PROFILES.air.transferDwellDays).toFixed(2);
+  const overlapCost = +(MODE_PROFILES.air.baseCost - MODE_PROFILES.air.transferCost).toFixed(2);
+
+  // Sea-air must not be lower than independent (sea + transfer + air) minus the air fixed->transfer overlap
   assert.ok(
-    dxbRoute.metrics.transitDays >= +(sumDays - SEA_AIR_OVERLAP_DEDUCTION.dwellDays - 0.1).toFixed(2),
-    `transitDays ${dxbRoute.metrics.transitDays} < sumDays (${sumDays}) - overlap (${SEA_AIR_OVERLAP_DEDUCTION.dwellDays})`
+    dxbRoute.metrics.transitDays >= +(sumDays - overlapDays - 0.1).toFixed(2),
+    `transitDays ${dxbRoute.metrics.transitDays} < sumDays (${sumDays}) - overlap (${overlapDays})`
   );
   assert.ok(
-    dxbRoute.metrics.costIndex >= +(sumCost - SEA_AIR_OVERLAP_DEDUCTION.costIndex - 0.02).toFixed(2),
-    `costIndex ${dxbRoute.metrics.costIndex} < sumCost (${sumCost}) - overlap (${SEA_AIR_OVERLAP_DEDUCTION.costIndex})`
+    dxbRoute.metrics.costIndex >= +(sumCost - overlapCost - 0.02).toFixed(2),
+    `costIndex ${dxbRoute.metrics.costIndex} < sumCost (${sumCost}) - overlap (${overlapCost})`
   );
-  // Also verify the observed difference matches the overlap deduction (within rounding)
+  // Also verify the observed difference matches the overlap (within rounding)
   assert.ok(
-    Math.abs((sumDays - dxbRoute.metrics.transitDays) - SEA_AIR_OVERLAP_DEDUCTION.dwellDays) <= 0.15,
-    `expected day overlap ~${SEA_AIR_OVERLAP_DEDUCTION.dwellDays}, got ${(sumDays - dxbRoute.metrics.transitDays).toFixed(2)}`
+    Math.abs((sumDays - dxbRoute.metrics.transitDays) - overlapDays) <= 0.15,
+    `expected day overlap ~${overlapDays}, got ${(sumDays - dxbRoute.metrics.transitDays).toFixed(2)}`
   );
   assert.ok(
-    Math.abs((sumCost - dxbRoute.metrics.costIndex) - SEA_AIR_OVERLAP_DEDUCTION.costIndex) <= 0.05,
-    `expected cost overlap ~${SEA_AIR_OVERLAP_DEDUCTION.costIndex}, got ${(sumCost - dxbRoute.metrics.costIndex).toFixed(2)}`
+    Math.abs((sumCost - dxbRoute.metrics.costIndex) - overlapCost) <= 0.05,
+    `expected cost overlap ~${overlapCost}, got ${(sumCost - dxbRoute.metrics.costIndex).toFixed(2)}`
   );
 });
 
