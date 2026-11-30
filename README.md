@@ -66,6 +66,26 @@ npm run service:status   # 查看进程与 /health 状态
 npm run service:logs     # 查看最近日志
 ```
 
+### 企业内网 / HTTPS 代理更新
+
+`data/compiled/graph.json` 已随仓库提交，内网仅运行服务与 `precompute`（不跑 `build:graph`）时，只需同步 `core` 与 `topology` 两个轻量分包（约 240 KB）：
+
+```bash
+git pull origin main
+npm run fetch:data -- --packs core,topology
+npm run service:rebuild
+```
+
+- `npm run fetch:data` 已内置 `NODE_USE_ENV_PROXY=1`，会自动读取内网的 `HTTP_PROXY` / `HTTPS_PROXY`。
+- 若内网代理网关使用企业自签证书，优先在拉取命令前指定企业根证书：
+  ```bash
+  NODE_EXTRA_CA_CERTS=/path/to/corp-ca.pem npm run fetch:data -- --packs core,topology
+  ```
+  临时单次拉取也可使用（不要写入全局环境变量，后续 `service:rebuild` 无需此变量）：
+  ```bash
+  NODE_TLS_REJECT_UNAUTHORIZED=0 npm run fetch:data -- --packs core,topology
+  ```
+
 ## 文档索引
 
 - **算法与架构设计**：[docs/ALGORITHM.md](docs/ALGORITHM.md)（分模态寻路算法、成本/时效评分公式、WorldMonitor 缓存模式与维护指南）
