@@ -187,6 +187,21 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.ok(seaAirData.countsByMode['sea-air'] >= 1);
     assert.ok(seaAirData.routes.some((route) => route.mode === 'sea-air'));
 
+    // Unknown modes return 400 Bad Request on both GET and POST
+    const badModeGet = await fetch(`${baseUrl}/v1/routes?${new URLSearchParams({ from: 'CNSNZ', to: 'NLAMS', modes: 'sea,hyperloop' })}`);
+    assert.equal(badModeGet.status, 400);
+    const badModeGetJson = await badModeGet.json();
+    assert.match(badModeGetJson.error, /Unknown mode\(s\): hyperloop/);
+
+    const badModePost = await fetch(`${baseUrl}/v1/routes`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ from: 'CNSNZ', to: 'NLAMS', modes: ['air', 'teleport'] }),
+    });
+    assert.equal(badModePost.status, 400);
+    const badModePostJson = await badModePost.json();
+    assert.match(badModePostJson.error, /Unknown mode\(s\): teleport/);
+
     // 5. POST /v1/routes/compare (supports refId in avoid and shares cache with short ID)
     const cmpRes = await fetch(`${baseUrl}/v1/routes/compare`, {
       method: 'POST',

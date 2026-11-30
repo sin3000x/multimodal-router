@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createRouter } from './engine/router.mjs';
+import { createRouter, VALID_MODES } from './engine/router.mjs';
 import { createRouteCache } from './cache/route-cache.mjs';
 import { buildCohortPairsFromRef, loadSupplyRef, resolveCountriesGeoJsonPath } from './lib/supply-ref.mjs';
 
@@ -132,6 +132,13 @@ export async function createRouterService({
       throw Object.assign(new Error(`Unknown destination node: ${to}`), { statusCode: 400 });
     }
     const modes = parseList(raw.modes, ['sea', 'air', 'rail', 'road']);
+    const unknownModes = modes.filter((m) => !VALID_MODES.has(m));
+    if (unknownModes.length > 0) {
+      throw Object.assign(
+        new Error(`Unknown mode(s): ${unknownModes.join(', ')} (allowed: ${[...VALID_MODES].join(', ')})`),
+        { statusCode: 400 }
+      );
+    }
     const avoid = router.resolveAvoid(parseList(raw.avoid, []));
     const maxRoutes = Math.max(1, Math.min(24, Number(raw.maxRoutes ?? 8) || 8));
     const includeGeometry = parseBool(raw.includeGeometry, false);

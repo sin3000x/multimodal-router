@@ -56,7 +56,7 @@
 | --- | --- | --- |
 | `200 OK` | 请求成功 | 返回 JSON 响应体。 |
 | `204 No Content` | CORS 预检通过 | OPTIONS 预检请求响应，允许跨域调用。 |
-| `400 Bad Request` | 参数无效或 JSON 解析失败 | 例如缺少 from / to、未知节点 ID 或请求体非合法 JSON。 |
+| `400 Bad Request` | 参数无效或 JSON 解析失败 | 例如缺少 from / to、未知节点 ID、未知运输方式 modes 或请求体非合法 JSON。 |
 | `403 Forbidden` | 静态路径越权 | 静态资源请求路径超出 public 目录范围。 |
 | `404 Not Found` | 接口或快照不存在 | 未知路由，或未运行 npm run precompute 时访问 /v1/snapshots/risk-radar。 |
 | `413 Payload Too Large` | 请求体过大 | POST JSON 请求体超过 256 KB 上限。 |

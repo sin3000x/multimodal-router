@@ -778,3 +778,10 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
     `expected cost overlap ~${SEA_AIR_OVERLAP_DEDUCTION.costIndex}, got ${(sumCost - dxbRoute.metrics.costIndex).toFixed(2)}`
   );
 });
+
+test('findRoutes throws an explicit error when modes contains unknown values', () => {
+  assert.throws(
+    () => router.findRoutes({ from: 'CNSNZ', to: 'NLAMS', modes: ['sea', 'hyperloop'] }),
+    /Unknown mode\(s\): hyperloop/
+  );
+});

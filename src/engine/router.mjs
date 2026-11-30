@@ -6,6 +6,7 @@ import { createSeaAirRouter } from './sea-air-router.mjs';
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
 const passageTypes = new Set(['chokepoint', 'airspace', 'sea_area']);
+export const VALID_MODES = new Set(['sea', 'air', 'sea-air', 'rail', 'road']);
 
 export function createRouter(compiledGraph) {
   const nodes = compiledGraph.nodes ?? [];
@@ -299,7 +300,15 @@ export function createRouter(compiledGraph) {
     const destNode = resolveNode(to);
     if (!destNode) throw new Error(`Unknown destination node: ${to}`);
 
-    const requestedModes = new Set(Array.isArray(modes) ? modes : String(modes).split(',').map((s) => s.trim()).filter(Boolean));
+    const modeList = Array.isArray(modes) ? modes : String(modes).split(',').map((s) => s.trim()).filter(Boolean);
+    const unknownModes = modeList.filter((m) => !VALID_MODES.has(m));
+    if (unknownModes.length > 0) {
+      throw Object.assign(
+        new Error(`Unknown mode(s): ${unknownModes.join(', ')} (allowed: ${[...VALID_MODES].join(', ')})`),
+        { statusCode: 400 }
+      );
+    }
+    const requestedModes = new Set(modeList);
     const avoidSet = new Set(resolveAvoid(avoid));
     avoidSet.delete(originNode.id);
     avoidSet.delete(destNode.id);
