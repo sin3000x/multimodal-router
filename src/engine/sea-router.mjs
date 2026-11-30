@@ -556,7 +556,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
     const sigPassages = [...pathResult.passages].sort().join(',');
     const signature = `sea:${og.port.id}:${dg.port.id}:${sigPassages}`;
 
-    return {
+    const candidate = {
       mode: 'sea',
       modeLabel: '海运',
       likelihood: isPrimary ? 'primary' : 'alternative',
@@ -568,6 +568,8 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       metrics,
       signature,
     };
+    Object.defineProperty(candidate, 'legOptions', { value: legOptions, enumerable: false });
+    return candidate;
   }
 
   return function routeSea(

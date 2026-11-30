@@ -7,6 +7,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRouter } from '../src/engine/router.mjs';
 import { createRoadRouter } from '../src/engine/road-router.mjs';
+import { createSeaRouter } from '../src/engine/sea-router.mjs';
+import { createAirRouter } from '../src/engine/air-router.mjs';
+import { estimateLegMetrics, SEA_AIR_OVERLAP_DEDUCTION } from '../src/engine/cost-model.mjs';
+import {
+  SEA_AIR_MAX_ACTUAL_DETOUR_RATIO,
+  SEA_AIR_MIN_SEA_KM,
+  SEA_AIR_MIN_SEA_SHARE,
+} from '../src/engine/sea-air-router.mjs';
 import { createRouteCache } from '../src/cache/route-cache.mjs';
 import { crossesOpenSea } from '../src/engine/land-mask.mjs';
 
@@ -590,4 +598,183 @@ test('Sea-air intermodal routing works opt-in via whitelisted hubs and respects 
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+function assertBracketAndDetour(res) {
+  const bestAir = res.routes.find((r) => r.mode === 'air');
+  const bestSea = res.routes.find((r) => r.mode === 'sea');
+  const seaAir = res.routes.filter((r) => r.mode === 'sea-air');
+  assert.ok(seaAir.length >= 1, `expected >= 1 sea-air route for ${res.origin.id}->${res.destination.id}`);
+
+  for (const r of seaAir) {
+    if (bestAir) {
+      assert.ok(
+        r.metrics.transitDays > bestAir.metrics.transitDays &&
+          r.metrics.costIndex < bestAir.metrics.costIndex,
+        `${r.viaHub?.id} should be slower & cheaper than best air (${bestAir.metrics.transitDays}d / ${bestAir.metrics.costIndex}), got ${r.metrics.transitDays}d / ${r.metrics.costIndex}`
+      );
+    }
+    if (bestSea) {
+      assert.ok(
+        r.metrics.transitDays < bestSea.metrics.transitDays &&
+          r.metrics.costIndex > bestSea.metrics.costIndex,
+        `${r.viaHub?.id} should be faster & pricier than best sea (${bestSea.metrics.transitDays}d / ${bestSea.metrics.costIndex}), got ${r.metrics.transitDays}d / ${r.metrics.costIndex}`
+      );
+    }
+    const tIdx = r.legs.findIndex((l) => l.corridor === '海空联运港机换装');
+    assert.ok(tIdx > 0, 'expected port-airport transfer leg');
+    const seaTrunkKm = r.legs
+      .filter((l) => l.mode === 'sea')
+      .reduce((s, l) => s + l.distanceKm, 0);
+    assert.ok(seaTrunkKm >= SEA_AIR_MIN_SEA_KM, `seaTrunkKm ${seaTrunkKm} < ${SEA_AIR_MIN_SEA_KM}`);
+    assert.ok(
+      seaTrunkKm / r.metrics.distanceKm >= SEA_AIR_MIN_SEA_SHARE,
+      `seaShare ${(seaTrunkKm / r.metrics.distanceKm).toFixed(3)} < ${SEA_AIR_MIN_SEA_SHARE}`
+    );
+    const actualSeaAirKm =
+      r.legs.slice(0, tIdx).reduce((s, l) => s + l.distanceKm, 0) +
+      r.legs.slice(tIdx + 1).reduce((s, l) => s + l.distanceKm, 0);
+    assert.ok(
+      actualSeaAirKm / res.straightLineKm <= SEA_AIR_MAX_ACTUAL_DETOUR_RATIO,
+      `actual detour ${(actualSeaAirKm / res.straightLineKm).toFixed(3)} > ${SEA_AIR_MAX_ACTUAL_DETOUR_RATIO}`
+    );
+  }
+
+  // Pareto frontier check: primary routes are non-dominated; alternative routes are dominated by >=1 primary
+  for (let i = 0; i < seaAir.length; i++) {
+    const a = seaAir[i].metrics;
+    const dominated = seaAir.some((other, j) => {
+      if (i === j) return false;
+      const b = other.metrics;
+      return (
+        b.transitDays <= a.transitDays &&
+        b.costIndex <= a.costIndex &&
+        (b.transitDays < a.transitDays || b.costIndex < a.costIndex)
+      );
+    });
+    assert.equal(seaAir[i].likelihood, dominated ? 'alternative' : 'primary');
+  }
+
+  return { bestAir, bestSea, seaAir };
+}
+
+test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC, detour boundaries & legOptions reuse', () => {
+  // 1. INBOM -> NLAMS: >= 1 via DXB or DOH, bracketed by pure air & pure sea
+  const bomAms = router.findRoutes({
+    from: 'INBOM',
+    to: 'NLAMS',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: bomAmsSa } = assertBracketAndDetour(bomAms);
+  assert.ok(
+    bomAmsSa.some((r) => r.viaHub?.id === 'DXB' || r.viaHub?.id === 'DOH'),
+    'INBOM->NLAMS should include DXB or DOH sea-air route'
+  );
+
+  // 2. CNSZX -> 内罗毕: all bracketed, DXB retained, no short-sea PVG primary
+  const szxNbo = router.findRoutes({
+    from: 'CNSZX',
+    to: '内罗毕',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: szxNboSa } = assertBracketAndDetour(szxNbo);
+  assert.ok(szxNboSa.some((r) => r.viaHub?.id === 'DXB'), 'CNSZX->内罗毕 should retain DXB');
+  assert.ok(!szxNboSa.some((r) => r.viaHub?.id === 'PVG'), 'CNSZX->内罗毕 must not return short-sea PVG');
+
+  // 3. CNSHA -> ORD & CNSNZ -> USNYC: all returned routes satisfy bracket & <= 1.8 detour; extreme detours (>= 1.85) filtered
+  const shaOrd = router.findRoutes({
+    from: 'CNSHA',
+    to: 'ORD',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: shaOrdSa } = assertBracketAndDetour(shaOrd);
+  assert.ok(shaOrdSa.some((r) => r.viaHub?.id === 'LAX'), 'CNSHA->ORD should retain LAX');
+  for (const blockedHub of ['DXB', 'DOH', 'JFK', 'IST', 'AMS']) {
+    assert.ok(!shaOrdSa.some((r) => r.viaHub?.id === blockedHub), `CNSHA->ORD should filter extreme detour ${blockedHub}`);
+  }
+
+  const szxNyc = router.findRoutes({
+    from: 'CNSNZ',
+    to: 'USNYC',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  assertBracketAndDetour(szxNyc);
+
+  // 4. Detour boundary: ~1.7-1.78 East China -> Europe via DXB retained; CNSNZ->NLAMS via DXB retained
+  const szxAms = router.findRoutes({
+    from: 'CNSNZ',
+    to: 'NLAMS',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: szxAmsSa } = assertBracketAndDetour(szxAms);
+  assert.ok(szxAmsSa.some((r) => r.viaHub?.id === 'DXB'), 'CNSNZ->NLAMS via DXB should be retained');
+
+  const shaAms = router.findRoutes({
+    from: 'CNSHA',
+    to: 'NLAMS',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 24,
+  });
+  const { seaAir: shaAmsSa } = assertBracketAndDetour(shaAms);
+  assert.ok(
+    shaAmsSa.some((r) => r.viaHub?.id === 'DXB'),
+    'CNSHA->NLAMS via DXB (~1.777 actual detour) should be retained under 1.8 guard'
+  );
+
+  // 5. Sub-route legOptions reuse & overlap deduction check on CNSZX -> 内罗毕 via DXB
+  const landConnectionsByNode = new Map();
+  for (const edge of graph.landEdges ?? []) {
+    if (!landConnectionsByNode.has(edge.from)) landConnectionsByNode.set(edge.from, []);
+    landConnectionsByNode.get(edge.from).push(edge);
+    if (edge.bidirectional) {
+      if (!landConnectionsByNode.has(edge.to)) landConnectionsByNode.set(edge.to, []);
+      landConnectionsByNode.get(edge.to).push({ ...edge, from: edge.to, to: edge.from });
+    }
+  }
+  const routeSea = createSeaRouter(graph, landConnectionsByNode, graph.portGroups ?? {});
+  const routeAir = createAirRouter(graph);
+
+  const originNode = router.resolveNode('CNSZX');
+  const portNode = router.resolveNode('AEJEA');
+  const airportNode = router.resolveNode('DXB');
+  const destNode = router.resolveNode('内罗毕');
+
+  const seaSub = routeSea(originNode, portNode)[0];
+  const airSub = routeAir(airportNode, destNode)[0];
+  assert.ok(Array.isArray(seaSub.legOptions) && seaSub.legOptions.length === seaSub.legs.length);
+  assert.ok(Array.isArray(airSub.legOptions) && airSub.legOptions.length === airSub.legs.length);
+  assert.equal(Object.prototype.propertyIsEnumerable.call(seaSub, 'legOptions'), false);
+  assert.equal(Object.prototype.propertyIsEnumerable.call(airSub, 'legOptions'), false);
+
+  const dxbRoute = szxNboSa.find((r) => r.viaHub?.id === 'DXB');
+  const transferLeg = dxbRoute.legs.find((l) => l.corridor === '海空联运港机换装');
+  const transferMetrics = estimateLegMetrics(transferLeg, { isSeaAirTransfer: true });
+
+  const sumDays = seaSub.metrics.transitDays + transferMetrics.transitDays + airSub.metrics.transitDays;
+  const sumCost = seaSub.metrics.costIndex + transferMetrics.costIndex + airSub.metrics.costIndex;
+
+  // Sea-air must not be lower than independent (sea + transfer + air) minus the explicit overlap deduction
+  // (0.6d / 1.5 cost from air fixed handling -> transfer handling on the first air trunk leg).
+  assert.ok(
+    dxbRoute.metrics.transitDays >= +(sumDays - SEA_AIR_OVERLAP_DEDUCTION.dwellDays - 0.1).toFixed(2),
+    `transitDays ${dxbRoute.metrics.transitDays} < sumDays (${sumDays}) - overlap (${SEA_AIR_OVERLAP_DEDUCTION.dwellDays})`
+  );
+  assert.ok(
+    dxbRoute.metrics.costIndex >= +(sumCost - SEA_AIR_OVERLAP_DEDUCTION.costIndex - 0.02).toFixed(2),
+    `costIndex ${dxbRoute.metrics.costIndex} < sumCost (${sumCost}) - overlap (${SEA_AIR_OVERLAP_DEDUCTION.costIndex})`
+  );
+  // Also verify the observed difference matches the overlap deduction (within rounding)
+  assert.ok(
+    Math.abs((sumDays - dxbRoute.metrics.transitDays) - SEA_AIR_OVERLAP_DEDUCTION.dwellDays) <= 0.15,
+    `expected day overlap ~${SEA_AIR_OVERLAP_DEDUCTION.dwellDays}, got ${(sumDays - dxbRoute.metrics.transitDays).toFixed(2)}`
+  );
+  assert.ok(
+    Math.abs((sumCost - dxbRoute.metrics.costIndex) - SEA_AIR_OVERLAP_DEDUCTION.costIndex) <= 0.05,
+    `expected cost overlap ~${SEA_AIR_OVERLAP_DEDUCTION.costIndex}, got ${(sumCost - dxbRoute.metrics.costIndex).toFixed(2)}`
+  );
 });

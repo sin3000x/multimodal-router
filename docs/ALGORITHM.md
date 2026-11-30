@@ -42,6 +42,13 @@
 ### 2.4 海空联运 (`src/engine/sea-air-router.mjs`)
 - **默认策略**：`sea-air` 为显式启用模态（默认 `modes: ["sea", "air", "rail", "road"]` 不包含 `sea-air`，需在 `modes` 中显式传入 `sea-air`），以保证既有接口槽位分配与 Risk Radar 快照向后兼容。
 - **白名单港机换乘枢纽**：从精选全球海空换装枢纽白名单（如 `DXB/AEJEA`、`SIN/SGSIN`、`HKG/HKHKG`、`LAX/USLAX`、`DOH/QAHMD`、`AMS/NLRTM` 等）中筛选 Tier 1/2 港口与活跃枢纽机场，要求同国、港机距离 `<= SEA_AIR_PORT_AIRPORT_MAX_KM`（`60 km`）且不跨越公海。
+- **海段实质门槛与绕行保护**：
+  - 最小海段：海运干线里程 `>= SEA_AIR_MIN_SEA_KM`（`2000 km`）且占海空总里程 `>= SEA_AIR_MIN_SEA_SHARE`（`25%`），拦截“短海运 + 长空运”伪联运（如经 `PVG`/`HKG` 的短驳）。
+  - 实际里程绕行保护：保留大圆距离粗筛（`<= 1.65`）做快速剪枝，并校验 `(海段总里程 + 空段总里程) / 直线距离 <= SEA_AIR_MAX_ACTUAL_DETOUR_RATIO`（`1.8`）。华东→欧洲经 `DXB/DOH` 实测 `1.71–1.82` 为合理真实通道，1.55–1.85 区间无天然分界，因此 `1.8` 仅作为宽松上限拦截极端绕行（如 `CNSHA→ORD` 经 `JFK 1.85 / DXB 1.96 / IST 2.09 / AMS 2.32`），主要筛选由海段占比、夹逼区间与 Pareto 前沿承担。
+- **支配过滤（夹逼区间）与 Pareto 分级**：
+  - 分别取纯空运、纯海运首条最优路线，要求 `time(纯空运) < time(sea-air) < time(纯海运)` 且 `cost(纯海运) < cost(sea-air) < cost(纯空运)`（纯海运或纯空运缺失时，对应一侧不限制）。
+  - 按 `(transitDays, costIndex)` 计算 Pareto 前沿，前沿上的方案标 `primary`，被支配方案标 `alternative`。
+- **逐腿参数复用与重叠扣减**：`routeSea` 与 `routeAir` 通过不可枚举属性 `legOptions` 暴露逐腿评分参数，`routeSeaAir` 直接拼接并在港机换装段附加 `isSeaAirTransfer: true`。海段终点与空段起点均无多余短驳（港机短驳仅计一次），首段空运按中转滞留/成本计价，相对“独立海段 + 换装段 + 独立空段”三段之和固定扣减 `SEA_AIR_OVERLAP_DEDUCTION`（`0.6 天 / 1.5 成本`，即空运起运固定处理与换装段重复部分）。
 - **组合与避让**：仅支持最多 1 次海转空换乘（`routeSea(起点→换乘港)` + 港机短驳换装 + `routeAir(换乘机场→终点)`），完整尊重 `avoid` 避让条件并按枢纽去重。
 - **第二阶段预留**：空转海（`air-sea`）及海/空与铁路/公路的长途多式联运接驳暂未启用，后续可在 `sea-air-router.mjs` 基础上对称扩展反向换装方向与多模态组合器，复用 `scoreRoute` 的逐腿评分能力。
 

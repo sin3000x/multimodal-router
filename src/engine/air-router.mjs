@@ -326,7 +326,7 @@ export function createAirRouter(graph) {
     const viaKey = viaHubs.length ? viaHubs.map((h) => h.id).join('+') : 'DIRECT';
     const signature = `air:${oa.airport.id}:${viaKey}:${da.airport.id}`;
 
-    return {
+    const candidate = {
       mode: 'air',
       modeLabel: '空运',
       likelihood: isPrimary ? 'primary' : 'alternative',
@@ -346,6 +346,8 @@ export function createAirRouter(graph) {
       metrics,
       signature,
     };
+    Object.defineProperty(candidate, 'legOptions', { value: legOptions, enumerable: false });
+    return candidate;
   }
 
   return function routeAir(originNode, destNode, { avoidSet = new Set(), includeGeometry = false } = {}) {
