@@ -191,7 +191,9 @@ export function scoreRoute(primaryMode, legs, { chokepointCount = 0, legOptions 
     totalCost += m.costIndex;
   }
 
-  const transferCount = Math.max(0, legs.length - 1);
+  // Only count trunk transfers (exclude origin/destination drayage legs;
+  // drayage border reliability loss is already accounted for via extraReliabilityDrop).
+  const transferCount = Math.max(0, mainLegIndex - 1);
   const reliability = Math.max(
     0.4,
     Math.min(

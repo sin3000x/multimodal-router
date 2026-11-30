@@ -520,3 +520,18 @@ test('Default Ukraine airspace detour sets detourReason while user AS_RUSSIA avo
     assert.equal(directDetour.detourReason, '空中走廊绕飞');
   }
 });
+
+test('Drayage legs are excluded from transferCount and do not penalize reliability twice', () => {
+  const seaRes = router.findRoutes({ from: 'EGCAI', to: 'NLAMS', modes: ['sea'], maxRoutes: 4 });
+  assert.ok(seaRes.routes.length >= 1);
+  const route = seaRes.routes[0];
+  assert.equal(route.legs.filter((l) => l.kind === 'drayage').length, 2);
+  assert.equal(route.legs.filter((l) => l.kind !== 'drayage').length, 1);
+  assert.equal(route.metrics.transferCount, 0);
+  assert.equal(route.metrics.reliabilityScore, 0.86);
+
+  const air1Stop = router.findRoutes({ from: 'HSC', to: 'JFK', modes: ['air'], maxRoutes: 4 }).routes[0];
+  assert.ok(air1Stop);
+  assert.equal(air1Stop.legs.filter((l) => l.kind !== 'drayage').length, 2);
+  assert.equal(air1Stop.metrics.transferCount, 1);
+});
