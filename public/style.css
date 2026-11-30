@@ -988,7 +988,6 @@ body {
 .card-waypoints { margin-bottom: 6px; }
 #card-waypoint-list { display: grid; gap: 3px; margin: 4px 0 0; padding: 0; list-style: none; }
 #card-waypoint-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; padding: 3px 4px; }
-#card-waypoint-list li.active { background: var(--surface-hover); border-radius: 4px; }
 #card-waypoint-list button { flex: none; }
 .legs { font-size: 11px; color: var(--muted); margin: 5px 0 0; padding-left: 16px; }
 .legs li + li { margin-top: 3px; }

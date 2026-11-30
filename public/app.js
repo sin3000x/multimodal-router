@@ -1217,8 +1217,9 @@ function closeWaypointMenu() {
   document.getElementById('waypoint-menu').classList.add('hidden');
 }
 
-function routeWaypointButton(id) {
-  return document.querySelector(`[data-avoid-waypoint="${CSS.escape(id)}"]`);
+function isRouteMapWaypoint(waypoint) {
+  return view === routeView && activeRouteId && avoidPicker && waypoint &&
+    waypoint.role !== 'origin' && waypoint.role !== 'destination';
 }
 
 function initMapInteractions() {
@@ -1255,7 +1256,9 @@ function initMapInteractions() {
       const role = waypoint.groups?.map((group) => NODE_GROUPS[group].label).join(' / ')
         || ROLE_LABELS[waypoint.role] || waypoint.type;
       const blockedSuffix = compareModel?.avoidSet.has(waypoint.id) ? ' · 已受阻' : '';
-      const avoidHint = view === routeView && routeWaypointButton(waypoint.id)?.disabled === false ? ' · 右键避让' : '';
+      const avoidHint = isRouteMapWaypoint(waypoint) && !isQueryEndpoint(waypoint.id)
+        ? (avoidNodes.has(waypoint.id) ? ' · 已加入避让' : ' · 点击可避让')
+        : '';
       tooltip.textContent = `${nodeLabel(waypoint)} · ${role}${blockedSuffix}${avoidHint}`;
     } else {
       const prefix = target.route?.compareRole
@@ -1333,29 +1336,33 @@ function initMapInteractions() {
     canvas.setPointerCapture(e.pointerId);
   });
 
-  canvas.addEventListener('contextmenu', (event) => {
-    if (view !== routeView || !activeRouteId || !avoidPicker) return;
-    const { x, y } = cssPoint(event);
-    const waypoint = mapTargetAt(x, y, event.pointerType)?.wp;
-    const waypointButton = waypoint && routeWaypointButton(waypoint.id);
-    if (!waypointButton) return;
-
-    event.preventDefault();
-    clearMapHover();
+  function openWaypointMenu(waypoint, event) {
+    if (clearMapHover()) drawWorldMap(currentRoutes, activeRouteId);
+    const isEndpoint = isQueryEndpoint(waypoint.id);
+    const isAvoided = avoidNodes.has(waypoint.id);
     waypointMenuName.textContent = nodeLabel(waypoint);
-    waypointMenuAvoid.disabled = waypointButton.disabled;
-    waypointMenuAvoid.textContent = avoidNodes.has(waypoint.id) ? '已加入避让' : '避让此节点';
+    waypointMenuAvoid.disabled = isEndpoint || isAvoided;
+    waypointMenuAvoid.textContent = isEndpoint ? '当前查询的起点或终点'
+      : isAvoided ? '已加入避让' : '避让并计算';
     waypointMenuAvoid.onclick = () => {
       closeWaypointMenu();
       if (avoidPicker.add(waypoint)) runQuery();
     };
     waypointMenu.classList.remove('hidden');
     const rect = stage.getBoundingClientRect();
-    const left = event.clientX - rect.left - stage.clientLeft;
-    const top = event.clientY - rect.top - stage.clientTop;
+    const left = event.clientX - rect.left - stage.clientLeft + 8;
+    const top = event.clientY - rect.top - stage.clientTop + 8;
     waypointMenu.style.left = `${Math.max(6, Math.min(left, stage.clientWidth - waypointMenu.offsetWidth - 6))}px`;
     waypointMenu.style.top = `${Math.max(6, Math.min(top, stage.clientHeight - waypointMenu.offsetHeight - 6))}px`;
     (waypointMenuAvoid.disabled ? waypointMenu : waypointMenuAvoid).focus({ preventScroll: true });
+  }
+
+  canvas.addEventListener('contextmenu', (event) => {
+    const { x, y } = cssPoint(event);
+    const waypoint = mapTargetAt(x, y, event.pointerType)?.wp;
+    if (!isRouteMapWaypoint(waypoint)) return;
+    event.preventDefault();
+    openWaypointMenu(waypoint, event);
   });
   document.addEventListener('pointerdown', (event) => {
     if (!waypointMenu.contains(event.target)) closeWaypointMenu();
@@ -1415,16 +1422,9 @@ function initMapInteractions() {
       return;
     }
     if (target?.wp) {
-      const button = routeWaypointButton(target.wp.id);
-      if (button) {
-        cardOpen = true;
-        const details = document.getElementById('card-waypoints');
-        details.open = true;
-        details.querySelector('.active')?.classList.remove('active');
-        button.closest('li').classList.add('active');
-        drawWorldMap(currentRoutes, activeRouteId);
-        button.scrollIntoView({ block: 'nearest' });
-        (button.disabled ? details.querySelector('summary') : button).focus({ preventScroll: true });
+      if (isRouteMapWaypoint(target.wp)) {
+        openWaypointMenu(target.wp, e);
+        return;
       }
     } else if (target?.leg) {
       const [px, py] = target.anchor;
