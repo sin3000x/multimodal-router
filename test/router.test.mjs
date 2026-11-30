@@ -17,6 +17,7 @@ import {
 } from '../src/engine/sea-air-router.mjs';
 import { createRouteCache } from '../src/cache/route-cache.mjs';
 import { createCountryAvoidance, crossesOpenSea } from '../src/engine/land-mask.mjs';
+import { buildCohortPairsFromRef, loadSupplyRef } from '../src/lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const graph = JSON.parse(await readFile(join(ROOT_DIR, 'data', 'compiled', 'graph.json'), 'utf8'));
@@ -861,4 +862,29 @@ test('findRoutes throws an explicit error when modes contains unknown values', (
     () => router.findRoutes({ from: 'CNSNZ', to: 'NLAMS', modes: ['sea', 'hyperloop'] }),
     /Unknown mode\(s\): hyperloop/
   );
+});
+
+test('Reference contract metadata, upstream_country, and Ukraine fallback box are preserved', async () => {
+  const ref = await loadSupplyRef(ROOT_DIR);
+  const pairs = buildCohortPairsFromRef(ref.sites, ref.lanes, ref.anchors);
+  const hkgDubai = pairs.find((p) => p.lane_id === 'HKHKG-AEDXB');
+  const szxDubai = pairs.find((p) => p.lane_id === 'CNSNZ-AEDXB');
+  assert.equal(hkgDubai?.upstream_country, 'CN');
+  assert.equal(szxDubai?.upstream_country, null);
+
+  assert.ok(graph.refVersion);
+  const ukraine = graph.chokepoints?.defaultClosedAirspaces?.find((a) => a.id === 'AS_UKRAINE');
+  assert.ok(ukraine?.boxes?.length >= 1);
+
+  const precomputed = JSON.parse(await readFile(join(ROOT_DIR, 'data', 'compiled', 'precomputed.json'), 'utf8'));
+  assert.equal(precomputed.refVersion, graph.refVersion);
+  assert.equal(precomputed.riskRadarSnapshot?.meta?.ref_version, graph.refVersion);
+  assert.equal(precomputed.riskRadarSnapshot?.meta?.candidate_scope, 'algorithmic_candidates');
+
+  const upstreamCnLanes = precomputed.riskRadarSnapshot.lanes.filter((l) => l.upstream_country === 'CN');
+  assert.equal(upstreamCnLanes.length, 26);
+
+  const hkgNode = precomputed.riskRadarSnapshot.nodes.find((n) => n.id === 'HKHKG');
+  assert.ok(hkgNode?.refIds?.includes('city:HKHKG'));
+  assert.ok(hkgNode?.refIds?.includes('port:HKHKG'));
 });

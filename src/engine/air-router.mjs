@@ -37,9 +37,11 @@ export function createAirRouter(graph) {
     compiledPolygons: compilePolygonRings(as.polygons ?? []),
   }));
   const airspaceById = new Map(airspaces.map((a) => [a.id, a]));
+  const defaultClosedAirspaces = graph.chokepoints?.defaultClosedAirspaces ?? [];
   const defaultClosedPolygons = compilePolygonRings(
-    (graph.chokepoints?.defaultClosedAirspaces ?? []).flatMap((a) => a.polygons ?? [])
+    defaultClosedAirspaces.flatMap((a) => a.polygons ?? [])
   );
+  const defaultClosedBoxes = defaultClosedAirspaces.flatMap((a) => a.boxes ?? []);
 
   const airAdj = new Map();
   for (const [u, v, carriers = 1, freighter = 0] of graph.airnet?.edges ?? []) {
@@ -115,7 +117,8 @@ export function createAirRouter(graph) {
 
   function pointInDefaultClosed(pt) {
     if (defaultClosedPolygons.length) return pointInCompiledRings(pt, defaultClosedPolygons);
-    return DEFAULT_CLOSED_BOXES.some((box) => pointInBox(pt, box));
+    const boxes = defaultClosedBoxes.length ? defaultClosedBoxes : DEFAULT_CLOSED_BOXES;
+    return boxes.some((box) => pointInBox(pt, box));
   }
 
   function crossedAirspacesForPoints(pts) {

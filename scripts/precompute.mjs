@@ -191,6 +191,8 @@ async function main() {
     .filter(Boolean)
     .map((n) => ({
       id: n.id,
+      ...(n.refId && { refId: n.refId }),
+      ...(n.refIds?.length && { refIds: n.refIds }),
       type: n.type,
       ...(n.code && { code: n.code }),
       name_zh: n.name_zh,
@@ -219,8 +221,11 @@ async function main() {
     ])
   );
 
+  const refVersion = supplyRef.manifest?.version ?? graph.refVersion ?? null;
+
   const precomputed = {
     graphVersion: graph.graphVersion,
+    refVersion,
     generatedAt: new Date().toISOString(),
     laneCount: riskLanes.length,
     chokepointIndex: serializedChokepointIndex,
@@ -230,7 +235,9 @@ async function main() {
       meta: {
         generated_by: 'multimodal-router/precompute.mjs',
         graph_version: graph.graphVersion,
-        basis: '基于 MARNET 海运网络、OurAirports 与欧亚陆铁走廊自动计算的基线及绕行多式联运快照',
+        ref_version: refVersion,
+        candidate_scope: 'algorithmic_candidates',
+        basis: '基于 MARNET 海运网络、OurAirports 与欧亚陆铁走廊自动计算的基线及绕行多式联运候选路径（暴露等级反映算法候选范围，区别于 supply-network-reference 的人工参考路径）',
         exposure_levels: {
           must: '该方式下所有候选路径都经过',
           main: '所有主要路径都经过（仅备选路径可绕开）',

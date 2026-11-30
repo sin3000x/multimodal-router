@@ -149,7 +149,7 @@ export function buildCohortPairsFromRef(sites, lanes, anchors) {
       origin_name: originSite.name?.zh ?? originAnchor.name?.zh ?? originSite.id,
       origin_city: anchorToShortId(originAnchor),
       origin_country: originAnchor.country ?? '',
-      upstream_country: null,
+      upstream_country: lane.upstream_country ?? null,
       dest_wh: destSite.id,
       dest_name: destSite.name?.zh ?? destAnchor.name?.zh ?? destSite.id,
       dest_city: anchorToShortId(destAnchor),

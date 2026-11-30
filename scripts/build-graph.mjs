@@ -805,6 +805,7 @@ async function main() {
         name_zh: anchor?.name?.zh ?? id,
         name_en: anchor?.name?.en ?? id,
         firs: cfg.firs ?? [],
+        boxes: cfg.boxes ?? [],
       };
     }),
   };
@@ -1289,7 +1290,7 @@ async function main() {
 
   await mkdir(COMPILED_DIR, { recursive: true });
   await Promise.all([
-    writeFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, ...payload })),
+    writeFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, refVersion: supplyRef.manifest?.version ?? null, ...payload })),
     writeFile(join(COMPILED_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n'),
   ]);
 
