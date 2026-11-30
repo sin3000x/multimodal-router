@@ -10,12 +10,12 @@
 - **全球港口位置表** (`ports.geojson`，含 UN/LOCODE)：与业务精选节点合并，按 `portTier`（Tier 1 远洋母港 / Tier 2 区域及绕行枢纽 / Tier 3 普通支线港）分级，并通过空间网格与陆地掩膜（`land-mask.mjs`）自动吸附至 MARNET 海运顶点，过滤隔海相望的无效短驳港口。
 - **OurAirports 全球机场库** (`airports.csv`，Public Domain) 与 **全球定期航线/全货机网** (`Jonty/airline-route-data` `airline_routes.json` + 全货机干线补充)：筛选具备定期航班的 `large_airport` / `medium_airport` 及主要货运枢纽，编译为 **28,323 条**航线边（`airnet`），支持真实 0/1/2 次中转、常态乌克兰禁飞区避让、空中走廊绕飞与安克雷奇（`ANC`）技术经停。
 - **Natural Earth 1:10m 全球干线公路网** (`ne_10m_roads.geojson`)：过滤轮渡与在建路段，经微断头焊接（`<= 3.5 km`）与二度节点拓扑缩并后形成紧凑陆路图 `roadnet`（20,045 顶点 / 27,368 边），支持同大陆任意节点 A* 沿陆路自动绕行（如威海→大连环渤海公路）。
-- **精选参考数据与多式联运走廊**：
-  - **`supply-network-reference` 主数据**（通过 `npm run fetch:data` 拉取至 `data/supply-network-reference/`，本地联调支持 `SUPPLY_REF_DIR=../supply-network-reference/dist` 覆盖）：提供全球国家、城市、港口、机场及 87 条重点线路 OD 队列（`anchors.json`、`sites.json`、`lanes.json`）。
-  - `data/curated/chokepoints.json`：规范咽喉与空域映射（含 `CP_SUEZ` / `CP_BAB` 耦合、`AS_RUSSIA` 及精缩后的 `AS_MIDEAST` 冲突区检测盒，并绑定 `refId`）。
-  - `data/curated/rail-land-corridors.json`：中欧班列北线（`CNALA` 阿拉山口 / `RB_KHORGOS` 霍尔果斯）、西伯利亚线（`CNMZH` 满洲里）、跨里海中间走廊（`KZAAU` 阿克套 - `AZBAK` 巴库渡运 - `GETBS` 第比利斯）、**中东非海陆联运骨架走廊**（海湾 GCC 红海↔波斯湾陆桥、阿曼/阿联酋绕霍尔木兹山区/沿海走廊、东非蒙内/坦赞铁路及内陆口岸）等共 83 条走廊边（支持 `viaCoords` 折线轨迹）。
-  - `data/curated/precompute-scenarios.json`：5 组预计算咽喉受阻场景（基线、红海苏伊士、霍尔木兹、马六甲、巴拿马）。
-  - `data/curated/public-node-names-zh.json`：按 UN/LOCODE 或 IATA 代码维护公开港口和机场的中文译名。更新公开数据后，构建会列出仍需补充中文名的节点。
+- **主数据与地理拓扑数据源 (`supply-network-reference` v1.1.0)**：
+  - 通过 `npm run fetch:data` 按三包（`core`、`topology`、`geo-raw`）同步至 `data/supply-network-reference/`（本地联调支持 `SUPPLY_REF_DIR=../supply-network-reference/dist` 覆盖）。
+  - `core` 包：全球国家、城市、港口、机场锚点（`anchors.json`）、87 条重点线路 OD 队列（`sites.json`、`lanes.json`）及城市-港口组（`port-groups.json`）。
+  - `topology` 包：咽喉与空域绑定（`topology/chokepoint-bindings.json`，含 `CP_SUEZ` / `CP_BAB` 耦合、MARNET 通道映射与乌克兰默认禁飞区）、83 条欧亚与中东非陆铁走廊（`topology/land-corridors.json`）、全球港口/机场中文译名索引（`i18n/zh-names.json`）及世界国家边界（`geo/countries.geojson`）。
+  - `geo-raw` 包：MARNET 海运航道网、全球港口、OurAirports、全球定期航线、FIR 空域边界与 Natural Earth 公路网（统一由参考仓清单校验与分包发布）。
+  - 本地仅保留 [data/curated/precompute-scenarios.json](data/curated/precompute-scenarios.json)（5 组预计算咽喉受阻场景）。
 
 ## 节点编号规范（复用国际标准代码）
 

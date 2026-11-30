@@ -43,7 +43,7 @@ test('Node IDs reuse ISO-3166-1, IATA, and UN/LOCODE standard codes without synt
 
   // Decoupled clean geographic names
   assert.equal(router.resolveNode('CP_CAPE')?.name_zh, '好望角');
-  assert.equal(router.resolveNode('AS_MIDEAST')?.name_zh, '中东冲突空域');
+  assert.equal(router.resolveNode('AS_MIDEAST')?.name_zh, '中东空域');
   assert.equal(router.resolveNode('AS_GULF')?.name_zh, '海湾与沙特空域');
   assert.equal(router.resolveNode('CNALA')?.name_zh, '阿拉山口');
 });

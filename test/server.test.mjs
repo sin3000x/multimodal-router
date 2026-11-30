@@ -227,11 +227,17 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
       }
     }
 
-    // 8. Static UI index.html
+    // 8. Static UI index.html & reference countries.geojson
     const uiRes = await fetch(`${baseUrl}/`);
     assert.equal(uiRes.status, 200);
     const html = await uiRes.text();
     assert.ok(html.includes('Multimodal Router'));
+
+    const geoRes = await fetch(`${baseUrl}/countries.geojson`);
+    assert.equal(geoRes.status, 200);
+    const geo = await geoRes.json();
+    assert.equal(geo.type, 'FeatureCollection');
+    assert.ok(Array.isArray(geo.features) && geo.features.length > 100);
   } finally {
     await service.close();
     rmSync(tempDir, { recursive: true, force: true });

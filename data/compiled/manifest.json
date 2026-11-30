@@ -1,50 +1,50 @@
 {
-  "graphVersion": "20ed467fbc1b",
-  "builtAt": "2026-11-30T02:51:06.187Z",
+  "graphVersion": "9b170460322b",
+  "builtAt": "2026-11-30T03:18:38.630Z",
   "sources": {
     "marnet_searoute": {
-      "bytes": 746451,
-      "mtime": "2026-11-23T02:45:30.406Z"
+      "bytes": 747209,
+      "mtime": "2026-11-30T03:02:54.200Z"
     },
     "ports": {
       "bytes": 738656,
-      "mtime": "2026-11-23T02:45:30.892Z"
+      "mtime": "2026-11-30T03:02:54.162Z"
     },
     "airports": {
-      "bytes": 12762265,
-      "mtime": "2026-11-23T02:45:37.254Z"
+      "bytes": 12765214,
+      "mtime": "2026-11-30T03:03:03.469Z"
     },
     "ne_10m_roads": {
       "bytes": 50474096,
-      "mtime": "2026-11-25T06:19:41.714Z"
+      "mtime": "2026-11-30T03:03:22.644Z"
     },
     "airline_routes": {
       "bytes": 22950294,
-      "mtime": "2026-11-25T06:44:16.304Z"
+      "mtime": "2026-11-30T03:03:27.330Z"
     },
     "fir_boundaries": {
-      "bytes": 2327802,
-      "mtime": "2026-11-25T08:50:13.317Z"
+      "bytes": 2344455,
+      "mtime": "2026-11-30T03:02:56.577Z"
     },
     "supply_network_reference": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "generatedAt": null,
-      "anchors": 532,
+      "anchors": 549,
       "lanes": 87
     }
   },
   "counts": {
     "nodesTotal": 7022,
-    "cities": 89,
-    "ports": 3434,
-    "snappedPorts": 3434,
-    "airports": 3245,
+    "cities": 91,
+    "ports": 3435,
+    "snappedPorts": 3435,
+    "airports": 3244,
     "chokepoints": 13,
     "firCount": 427,
-    "marnetVertices": 6704,
-    "marnetEdges": 12954,
+    "marnetVertices": 6706,
+    "marnetEdges": 12956,
     "marnetComponents": [
-      6704
+      6706
     ],
     "roadnetVertices": 20045,
     "roadnetEdges": 27368,
@@ -58,11 +58,11 @@
     "airnetEdges": 28323,
     "landEdges": 83,
     "publicPortsLoaded": 3959,
-    "publicPortsSnapped": 3462,
-    "publicAirportsLoaded": 3245,
+    "publicPortsSnapped": 3463,
+    "publicAirportsLoaded": 3244,
     "byStandard": {
-      "IATA": 3245,
-      "UN/LOCODE": 3496,
+      "IATA": 3244,
+      "UN/LOCODE": 3497,
       "custom": 281
     }
   }

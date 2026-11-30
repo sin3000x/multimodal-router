@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { haversineKm, normalizeLon } from './geo.mjs';
+import { resolveCountriesGeoJsonPath } from '../lib/supply-ref.mjs';
 
+const ROOT_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const countriesGeo = JSON.parse(
-  readFileSync(new URL('../../public/countries.geojson', import.meta.url), 'utf8')
+  readFileSync(resolveCountriesGeoJsonPath(ROOT_DIR), 'utf8')
 );
 
 const POLYGONS = [];

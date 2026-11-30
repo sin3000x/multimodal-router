@@ -4,15 +4,35 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decimateCoords, haversineKm, normalizeLon } from '../src/engine/geo.mjs';
 import { crossesOpenSea } from '../src/engine/land-mask.mjs';
-import { anchorToShortId, loadSupplyRef } from '../src/lib/supply-ref.mjs';
-import endpointNamesZh from '../data/curated/endpoint-names-zh.json' with { type: 'json' };
-import publicNodeNamesZh from '../data/curated/public-node-names-zh.json' with { type: 'json' };
+import { anchorToShortId, loadSupplyRef, resolveRawDataDir } from '../src/lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
-const RAW_DIR = join(ROOT_DIR, 'data', 'raw');
-const CURATED_DIR = join(ROOT_DIR, 'data', 'curated');
-const PUBLIC_DIR = join(ROOT_DIR, 'public');
 const COMPILED_DIR = join(ROOT_DIR, 'data', 'compiled');
+
+const REF_TO_PASSAGE_ID = {
+  'chokepoint:bab-el-mandeb': 'CP_BAB',
+  'chokepoint:suez-canal': 'CP_SUEZ',
+  'chokepoint:strait-of-hormuz': 'CP_HORMUZ',
+  'chokepoint:strait-of-malacca': 'CP_MALACCA',
+  'chokepoint:sunda-strait': 'CP_SUNDA',
+  'chokepoint:cape-of-good-hope': 'CP_CAPE',
+  'chokepoint:strait-of-gibraltar': 'CP_GIBRALTAR',
+  'chokepoint:panama-canal': 'CP_PANAMA',
+  'chokepoint:bosporus': 'CP_BOSPHORUS',
+  'chokepoint:dardanelles': 'CP_DARDANELLES',
+  'chokepoint:bering-strait': 'CP_BERING',
+  'chokepoint:northwest-passage': 'CP_NORTHWEST',
+  'chokepoint:strait-of-magellan': 'CP_MAGELLAN',
+  'airspace:russia': 'AS_RUSSIA',
+  'airspace:middle-east': 'AS_MIDEAST',
+  'airspace:gulf-and-saudi': 'AS_GULF',
+  'airspace:ukraine': 'AS_UKRAINE',
+};
+
+const MAJOR_CHOKEPOINTS = new Set([
+  'CP_BAB', 'CP_SUEZ', 'CP_HORMUZ', 'CP_MALACCA',
+  'CP_CAPE', 'CP_GIBRALTAR', 'CP_PANAMA', 'CP_BOSPHORUS',
+]);
 
 const MAJOR_AIR_CARGO_HUBS = new Set([
   'HKG', 'PVG', 'CAN', 'SZX', 'EHU', 'ICN', 'NRT', 'TPE', 'SIN', 'BKK', 'DEL',
@@ -710,19 +730,84 @@ function buildFirCatalog(firRaw) {
 }
 
 async function main() {
-  const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, chokepointsCfg, corridorsCfg, supplyRef, firRaw] =
+  const supplyRef = await loadSupplyRef(ROOT_DIR);
+  const rawDir = supplyRef.rawDir ?? resolveRawDataDir(ROOT_DIR);
+  const refAnchorById = new Map(supplyRef.anchors.map((a) => [a.id, a]));
+
+  const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, firRaw] =
     await Promise.all([
-      readFile(join(RAW_DIR, 'marnet_searoute.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(RAW_DIR, 'ports.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(RAW_DIR, 'airports.csv'), 'utf8'),
-      readFile(join(RAW_DIR, 'ne_10m_roads.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(RAW_DIR, 'airline_routes.json'), 'utf8').then(JSON.parse),
-      readFile(join(PUBLIC_DIR, 'countries.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(CURATED_DIR, 'chokepoints.json'), 'utf8').then(JSON.parse),
-      readFile(join(CURATED_DIR, 'rail-land-corridors.json'), 'utf8').then(JSON.parse),
-      loadSupplyRef(ROOT_DIR),
-      readFile(join(RAW_DIR, 'fir_boundaries.geojson'), 'utf8').then(JSON.parse).catch(() => null),
+      readFile(join(rawDir, 'marnet_searoute.geojson'), 'utf8').then(JSON.parse),
+      readFile(join(rawDir, 'ports.geojson'), 'utf8').then(JSON.parse),
+      readFile(join(rawDir, 'airports.csv'), 'utf8'),
+      readFile(join(rawDir, 'ne_10m_roads.geojson'), 'utf8').then(JSON.parse),
+      readFile(join(rawDir, 'airline_routes.json'), 'utf8').then(JSON.parse),
+      readFile(supplyRef.countriesGeoPath, 'utf8').then(JSON.parse),
+      readFile(join(rawDir, 'fir_boundaries.geojson'), 'utf8').then(JSON.parse).catch(() => null),
     ]);
+
+  const bindings = supplyRef.chokepointBindings;
+  const corridorsCfg = supplyRef.landCorridors;
+  if (!bindings || !corridorsCfg) {
+    throw new Error('Missing topology files (chokepoint-bindings.json / land-corridors.json) in supply-network-reference.');
+  }
+
+  const defaultClosedSet = new Set(bindings.defaultClosedAirspaces ?? []);
+  const chokepointsCfg = {
+    passages: Object.entries(bindings.marnetPassage ?? {}).map(([refId, marnetPassage]) => {
+      const anchor = refAnchorById.get(refId);
+      const id = REF_TO_PASSAGE_ID[refId] ?? refId;
+      return {
+        id,
+        refId,
+        marnetPassage,
+        type: 'chokepoint',
+        name_zh: anchor?.name?.zh ?? id,
+        name_en: anchor?.name?.en ?? id,
+        lon: anchor?.lon ?? 0,
+        lat: anchor?.lat ?? 0,
+        major: MAJOR_CHOKEPOINTS.has(id),
+        region: anchor?.region ?? null,
+        aliases: anchor?.aliases ?? [],
+      };
+    }),
+    coupledPassages: Object.fromEntries(
+      Object.entries(bindings.coupledPassages ?? {}).map(([refId, list]) => [
+        REF_TO_PASSAGE_ID[refId] ?? refId,
+        list.map((c) => REF_TO_PASSAGE_ID[c] ?? c),
+      ])
+    ),
+    airspaces: Object.entries(bindings.airspaces ?? {})
+      .filter(([refId]) => !defaultClosedSet.has(refId))
+      .map(([refId, cfg]) => {
+        const anchor = refAnchorById.get(refId);
+        const id = REF_TO_PASSAGE_ID[refId] ?? refId;
+        return {
+          id,
+          refId,
+          type: 'airspace',
+          name_zh: anchor?.name?.zh ?? id,
+          name_en: anchor?.name?.en ?? id,
+          lon: anchor?.lon ?? 0,
+          lat: anchor?.lat ?? 0,
+          region: anchor?.region ?? null,
+          firs: cfg.firs ?? [],
+          boxes: cfg.boxes ?? [],
+          aliases: anchor?.aliases ?? [],
+        };
+      }),
+    defaultClosedAirspaces: [...defaultClosedSet].map((refId) => {
+      const anchor = refAnchorById.get(refId);
+      const cfg = bindings.airspaces?.[refId] ?? {};
+      const id = REF_TO_PASSAGE_ID[refId] ?? refId;
+      return {
+        id,
+        refId,
+        name_zh: anchor?.name?.zh ?? id,
+        name_en: anchor?.name?.en ?? id,
+        firs: cfg.firs ?? [],
+      };
+    }),
+  };
 
   const { firById, firs } = buildFirCatalog(firRaw);
   for (const as of [...(chokepointsCfg.airspaces ?? []), ...(chokepointsCfg.defaultClosedAirspaces ?? [])]) {
@@ -838,7 +923,6 @@ async function main() {
   }
 
   // 1. Ingest curated reference anchors (countries, cities, ports, airports) from supply-network-reference
-  const refAnchorById = new Map(supplyRef.anchors.map((a) => [a.id, a]));
   const INGEST_KINDS = new Set(['country', 'city', 'port', 'airport']);
   const CODE_STANDARD_BY_KIND = {
     country: 'ISO-3166-1',
@@ -1028,10 +1112,17 @@ async function main() {
   }
 
   // 6. Build curated land/rail corridor edges with Haversine distance (supports optional viaCoords)
+  const nodeByRefId = new Map();
+  for (const n of nodesById.values()) {
+    for (const rid of n.refIds ?? (n.refId ? [n.refId] : [])) {
+      if (!nodeByRefId.has(rid)) nodeByRefId.set(rid, n);
+    }
+  }
+
   const landEdges = [];
   for (const c of corridorsCfg.corridors) {
-    const u = nodesById.get(c.from);
-    const v = nodesById.get(c.to);
+    const u = nodesById.get(c.from) ?? nodeByRefId.get(c.from);
+    const v = nodesById.get(c.to) ?? nodeByRefId.get(c.to);
     if (!u || !v) {
       throw new Error(`Invalid land corridor ${c.id}: missing ${!u ? c.from : c.to}`);
     }
@@ -1046,8 +1137,8 @@ async function main() {
     const distanceKm = +sumKm.toFixed(2);
     landEdges.push({
       id: c.id,
-      from: c.from,
-      to: c.to,
+      from: u.id,
+      to: v.id,
       mode: c.mode,
       corridor: c.corridor,
       distanceKm,
@@ -1058,15 +1149,27 @@ async function main() {
 
   const airnet = buildAirnet(airlineRoutesRaw, nodesById);
 
+  const FALLBACK_ZH_NAMES = {
+    CNJID: '建德港',
+  };
+  const zhNames = supplyRef.zhNames ?? {};
   const nodes = [...nodesById.values()];
   const missingChineseNames = [];
   for (const node of nodes) {
-    const nameZh = [node.name_zh, endpointNamesZh[node.id]?.[0], publicNodeNamesZh[node.id]]
-      .find((name) => /\p{Script=Han}/u.test(name ?? ''));
-    if (nameZh) {
-      node.name_zh = nameZh;
-    } else {
-      missingChineseNames.push(`${node.id} (${node.name_en})`);
+    const zhEntry = zhNames[node.id];
+    const zhCandidate = zhEntry?.name || FALLBACK_ZH_NAMES[node.id];
+    if (!node.curated && zhCandidate && /\p{Script=Han}/u.test(zhCandidate)) {
+      node.name_zh = zhCandidate;
+    }
+    if (!/\p{Script=Han}/u.test(node.name_zh ?? '')) {
+      if (zhCandidate && /\p{Script=Han}/u.test(zhCandidate)) {
+        node.name_zh = zhCandidate;
+      } else {
+        missingChineseNames.push(`${node.id} (${node.name_en})`);
+      }
+    }
+    if (zhEntry?.aliases?.length) {
+      node.aliases = [...new Set([...(node.aliases ?? []), ...zhEntry.aliases])];
     }
 
     if (
@@ -1085,8 +1188,31 @@ async function main() {
     throw new Error(`Missing Chinese node names:\n${missingChineseNames.join('\n')}`);
   }
 
+  const portGroups = {};
+  for (const [cityRef, portRefs] of Object.entries(supplyRef.portGroups ?? {})) {
+    const cityNode = nodeByRefId.get(cityRef) ?? nodesById.get(cityRef.split(':')[1]);
+    if (!cityNode) continue;
+    const ports = portRefs
+      .map((pr) => (nodeByRefId.get(pr) ?? nodesById.get(pr.split(':')[1]))?.id)
+      .filter(Boolean);
+    const zh = cityNode.name_zh;
+    const en = cityNode.name_en;
+    const aliases = [
+      `${zh}港`,
+      `Port of ${en}`,
+      `${en} Port`,
+      ...(zh?.endsWith('岛') ? [zh.slice(0, -1), `${zh.slice(0, -1)}港`] : []),
+      ...(zhNames[cityNode.id]?.aliases ?? []),
+    ];
+    portGroups[cityNode.id] = {
+      aliases: [...new Set(aliases.filter(Boolean))],
+      ports,
+    };
+  }
+
   const payload = {
     nodes,
+    portGroups,
     chokepoints: chokepointsCfg,
     marnet: {
       vertices: marnet.vertices,
@@ -1107,12 +1233,12 @@ async function main() {
   const graphVersion = createHash('sha256').update(payloadJson).digest('hex').slice(0, 12);
 
   const [marnetStat, portsStat, airportsStat, roadsStat, airRoutesStat, firStat] = await Promise.all([
-    stat(join(RAW_DIR, 'marnet_searoute.geojson')),
-    stat(join(RAW_DIR, 'ports.geojson')),
-    stat(join(RAW_DIR, 'airports.csv')),
-    stat(join(RAW_DIR, 'ne_10m_roads.geojson')),
-    stat(join(RAW_DIR, 'airline_routes.json')),
-    stat(join(RAW_DIR, 'fir_boundaries.geojson')).catch(() => null),
+    stat(join(rawDir, 'marnet_searoute.geojson')),
+    stat(join(rawDir, 'ports.geojson')),
+    stat(join(rawDir, 'airports.csv')),
+    stat(join(rawDir, 'ne_10m_roads.geojson')),
+    stat(join(rawDir, 'airline_routes.json')),
+    stat(join(rawDir, 'fir_boundaries.geojson')).catch(() => null),
   ]);
 
   const counts = {

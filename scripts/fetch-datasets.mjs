@@ -1,84 +1,58 @@
 import { createWriteStream, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { access, cp, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { DEFAULT_REF_REPO, DEFAULT_REF_VERSION } from '../src/lib/supply-ref.mjs';
+import { DEFAULT_REF_PACKS, DEFAULT_REF_REPO, DEFAULT_REF_VERSION } from '../src/lib/supply-ref.mjs';
 
 const execFileAsync = promisify(execFile);
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
-const RAW_DIR = join(ROOT_DIR, 'data', 'raw');
 const REF_TARGET_DIR = join(ROOT_DIR, 'data', 'supply-network-reference');
 
-const DATASETS = [
-  {
-    name: 'marnet_searoute.geojson',
-    url: 'https://raw.githubusercontent.com/genthalili/searoute-py/main/searoute/data/marnet_searoute.geojson',
-    description: 'Eurostat/ORNL MARNET maritime routing graph (4,109 edges + 13 passages)',
-  },
-  {
-    name: 'ports.geojson',
-    url: 'https://raw.githubusercontent.com/genthalili/searoute-py/main/searoute/data/ports.geojson',
-    description: 'Global maritime ports with UN/LOCODE and coordinates',
-  },
-  {
-    name: 'airports.csv',
-    url: 'https://davidmegginson.github.io/ourairports-data/airports.csv',
-    description: 'OurAirports public-domain global airport catalog',
-  },
-  {
-    name: 'ne_10m_roads.geojson',
-    url: 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_roads.geojson',
-    description: 'Natural Earth 1:10m global highway network',
-  },
-  {
-    name: 'airline_routes.json',
-    url: 'https://raw.githubusercontent.com/Jonty/airline-route-data/main/airline_routes.json',
-    description: 'Global scheduled airline route network indexed by IATA code',
-  },
-  {
-    name: 'fir_boundaries.geojson',
-    url: 'https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson',
-    description: 'VATSIM VATSpy global ICAO FIR/UIR airspace boundary polygons (GeoJSON)',
-  },
-];
+function parsePacks() {
+  const idx = process.argv.indexOf('--packs');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    return process.argv[idx + 1].split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (process.env.SUPPLY_REF_PACKS) {
+    return process.env.SUPPLY_REF_PACKS.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return DEFAULT_REF_PACKS;
+}
 
-async function existsNonEmpty(filePath) {
+async function downloadPack(repo, version, pack, tempDir) {
+  const asset = `supply-network-reference-${version}-${pack}.tar.gz`;
+  const url = `https://github.com/${repo}/releases/download/${version}/${asset}`;
+  const archivePath = join(tempDir, asset);
+
   try {
-    await access(filePath);
-    const info = await stat(filePath);
-    return info.size > 0;
+    console.log(`[fetch] ${asset} <- ${url}`);
+    const response = await fetch(url, {
+      headers: { 'user-agent': 'multimodal-router/1.0' },
+    });
+    if (response.ok && response.body) {
+      await pipeline(Readable.fromWeb(response.body), createWriteStream(archivePath));
+      return archivePath;
+    }
   } catch {
-    return false;
+    // Fallback below
   }
+
+  try {
+    await execFileAsync('gh', ['release', 'download', version, '-R', repo, '-p', asset, '-D', tempDir]);
+    if (existsSync(archivePath)) return archivePath;
+  } catch {
+    // Fallback below
+  }
+
+  return null;
 }
 
-async function downloadFile(dataset, force) {
-  const target = join(RAW_DIR, dataset.name);
-  if (!force && (await existsNonEmpty(target))) {
-    const info = await stat(target);
-    console.log(`[skip] ${dataset.name} (${(info.size / 1024).toFixed(1)} KB)`);
-    return;
-  }
-
-  await mkdir(dirname(target), { recursive: true });
-  console.log(`[fetch] ${dataset.name} <- ${dataset.url}`);
-  const response = await fetch(dataset.url, {
-    headers: { 'user-agent': 'multimodal-router/1.0' },
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`Failed to fetch ${dataset.url}: HTTP ${response.status}`);
-  }
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(target));
-  const info = await stat(target);
-  console.log(`[done] ${dataset.name} (${(info.size / 1024).toFixed(1)} KB)`);
-}
-
-async function syncSupplyNetworkRef(force) {
+async function syncSupplyNetworkRef(force, packs) {
   if (process.env.SUPPLY_REF_DIR) {
     console.log(`[skip] supply-network-reference (using SUPPLY_REF_DIR=${process.env.SUPPLY_REF_DIR})`);
     return;
@@ -87,63 +61,65 @@ async function syncSupplyNetworkRef(force) {
   const version = DEFAULT_REF_VERSION;
   const repo = DEFAULT_REF_REPO;
   const manifestPath = join(REF_TARGET_DIR, 'manifest.json');
-  const anchorsPath = join(REF_TARGET_DIR, 'anchors.json');
+  const hasCore = existsSync(join(REF_TARGET_DIR, 'anchors.json'));
+  const hasTopology = !packs.includes('topology') || existsSync(join(REF_TARGET_DIR, 'topology', 'land-corridors.json'));
+  const hasGeoRaw = !packs.includes('geo-raw') || existsSync(join(REF_TARGET_DIR, 'raw', 'marnet_searoute.geojson'));
 
-  if (!force && existsSync(anchorsPath)) {
+  if (!force && hasCore && hasTopology && hasGeoRaw) {
     const manifest = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
     if (!manifest?.version || manifest.version === version || `v${manifest.version}` === version) {
-      console.log(`[skip] supply-network-reference (${version})`);
+      console.log(`[skip] supply-network-reference@${version} (${packs.join(',')})`);
       return;
     }
   }
 
-  const asset = `supply-network-reference-${version}.tar.gz`;
-  const url = `https://github.com/${repo}/releases/download/${version}/${asset}`;
   const tempDir = await mkdtemp(join(tmpdir(), 'snr-fetch-'));
-
   try {
-    const archivePath = join(tempDir, asset);
-    let downloaded = false;
-
-    try {
-      console.log(`[fetch] ${asset} <- ${url}`);
-      const response = await fetch(url, {
-        headers: { 'user-agent': 'multimodal-router/1.0' },
-      });
-      if (response.ok && response.body) {
-        await pipeline(Readable.fromWeb(response.body), createWriteStream(archivePath));
-        downloaded = true;
+    const archives = [];
+    let allDownloaded = true;
+    for (const pack of packs) {
+      const archivePath = await downloadPack(repo, version, pack, tempDir);
+      if (!archivePath) {
+        allDownloaded = false;
+        break;
       }
-    } catch {
-      // Fallback below
+      archives.push({ pack, archivePath });
     }
 
-    if (!downloaded) {
-      try {
-        await execFileAsync('gh', ['release', 'download', version, '-R', repo, '-p', asset, '-D', tempDir]);
-        downloaded = existsSync(archivePath);
-      } catch {
-        // Fallback below
-      }
-    }
-
-    if (downloaded) {
+    if (allDownloaded) {
       await rm(REF_TARGET_DIR, { recursive: true, force: true });
       await mkdir(REF_TARGET_DIR, { recursive: true });
-      await execFileAsync('tar', ['-xzf', archivePath, '-C', REF_TARGET_DIR]);
-      console.log(`[done] supply-network-reference@${version} -> data/supply-network-reference/`);
+      for (const { pack, archivePath } of archives) {
+        await execFileAsync('tar', ['-xzf', archivePath, '-C', REF_TARGET_DIR]);
+        console.log(`[done] ${pack} -> data/supply-network-reference/`);
+      }
       return;
     }
 
-    const siblingDist = resolve(ROOT_DIR, '..', 'supply-network-reference', 'dist');
+    const siblingRoot = resolve(ROOT_DIR, '..', 'supply-network-reference');
+    const siblingDist = join(siblingRoot, 'dist');
+    const siblingRaw = join(siblingRoot, 'raw');
     if (existsSync(join(siblingDist, 'anchors.json'))) {
       await rm(REF_TARGET_DIR, { recursive: true, force: true });
-      await cp(siblingDist, REF_TARGET_DIR, { recursive: true });
-      console.log(`[done] supply-network-reference (copied from ${siblingDist})`);
+      await mkdir(REF_TARGET_DIR, { recursive: true });
+      for (const item of ['anchors.json', 'sites.json', 'lanes.json', 'regions.json', 'watchlist.json', 'watchlist.csv', 'port-groups.json', 'manifest.json', 'matching', 'schema']) {
+        const src = join(siblingDist, item);
+        if (existsSync(src)) await cp(src, join(REF_TARGET_DIR, item), { recursive: true });
+      }
+      if (packs.includes('topology')) {
+        for (const item of ['topology', 'i18n', 'geo']) {
+          const src = join(siblingDist, item);
+          if (existsSync(src)) await cp(src, join(REF_TARGET_DIR, item), { recursive: true });
+        }
+      }
+      if (packs.includes('geo-raw') && existsSync(join(siblingRaw, 'marnet_searoute.geojson'))) {
+        await cp(siblingRaw, join(REF_TARGET_DIR, 'raw'), { recursive: true });
+      }
+      console.log(`[done] supply-network-reference (${packs.join(',')}) copied from sibling ${siblingRoot}`);
       return;
     }
 
-    throw new Error(`Failed to sync supply-network-reference@${version} from ${repo}`);
+    throw new Error(`Failed to sync supply-network-reference@${version} (${packs.join(',')}) from ${repo}`);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
@@ -151,12 +127,9 @@ async function syncSupplyNetworkRef(force) {
 
 async function main() {
   const force = process.argv.includes('--force');
-  await mkdir(RAW_DIR, { recursive: true });
-  for (const dataset of DATASETS) {
-    await downloadFile(dataset, force);
-  }
-  await syncSupplyNetworkRef(force);
-  console.log('All public datasets ready in data/raw/ and data/supply-network-reference/.');
+  const packs = parsePacks();
+  await syncSupplyNetworkRef(force, packs);
+  console.log('All supply-network-reference datasets ready in data/supply-network-reference/.');
 }
 
 main().catch((err) => {

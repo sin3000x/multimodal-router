@@ -2,15 +2,13 @@ import { haversineKm, normalizeLon } from './geo.mjs';
 import { createSeaRouter } from './sea-router.mjs';
 import { createAirRouter } from './air-router.mjs';
 import { createLandRouter } from './land-router.mjs';
-import endpointNamesZh from '../../data/curated/endpoint-names-zh.json' with { type: 'json' };
-import portGroups from '../../data/curated/port-groups.json' with { type: 'json' };
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
 const passageTypes = new Set(['chokepoint', 'airspace', 'sea_area']);
-const localizedNames = (id) => Object.hasOwn(endpointNamesZh, id) ? endpointNamesZh[id] : [];
 
 export function createRouter(compiledGraph) {
   const nodes = compiledGraph.nodes ?? [];
+  const portGroups = compiledGraph.portGroups ?? {};
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const nodeByRefId = new Map();
   const nodeByLegacyId = new Map();
@@ -23,7 +21,7 @@ export function createRouter(compiledGraph) {
   for (const [cityId, { aliases, ports }] of Object.entries(portGroups)) {
     const city = nodeById.get(cityId);
     if (!city) continue;
-    const names = [city.name_zh, city.name_en, ...localizedNames(cityId), ...aliases].map(fold).filter(Boolean);
+    const names = [city.name_zh, city.name_en, ...aliases].map(fold).filter(Boolean);
     for (const portId of ports) {
       const port = nodeById.get(portId);
       if (!port || (port.type !== 'port' && !port.functions?.includes('port'))) continue;
@@ -62,7 +60,6 @@ export function createRouter(compiledGraph) {
     const names = [
       node.name_zh,
       node.name_en,
-      ...localizedNames(node.id),
     ].map(fold).filter(Boolean);
     const codes = [node.id, node.code, ...(node.legacyIds ?? [])].map(fold).filter(Boolean);
     const groupAliases = Object.hasOwn(portGroups, node.id) ? portGroups[node.id].aliases : [];
@@ -174,7 +171,7 @@ export function createRouter(compiledGraph) {
       functions: node.functions ?? [node.type],
       code: node.code ?? null,
       codeStandard: node.codeStandard ?? 'custom',
-      name_zh: (endpoint && localizedNames(node.id)[0]) || node.name_zh,
+      name_zh: node.name_zh,
       name_en: node.name_en,
       country: node.country,
       lon: node.lon,

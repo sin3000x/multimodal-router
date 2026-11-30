@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export const DEFAULT_REF_REPO = process.env.SUPPLY_REF_REPO || 'sin3000x/supply-network-reference';
-export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.0.0';
+export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.1.0';
+export const DEFAULT_REF_PACKS = ['core', 'topology', 'geo-raw'];
 
 /**
  * Resolve the directory containing compiled `supply-network-reference` dist files.
@@ -22,6 +23,40 @@ export function resolveSupplyRefDir(rootDir) {
   }
   throw new Error(
     'supply-network-reference data not found. Run "npm run fetch:data" or set SUPPLY_REF_DIR.'
+  );
+}
+
+/**
+ * Resolve the directory containing the 6 raw upstream geospatial datasets (`geo-raw` pack).
+ */
+export function resolveRawDataDir(rootDir) {
+  const refDir = resolveSupplyRefDir(rootDir);
+  const candidates = [
+    join(refDir, 'raw'),
+    resolve(rootDir, '..', 'supply-network-reference', 'raw'),
+    join(rootDir, 'data', 'raw'),
+  ];
+  for (const dir of candidates) {
+    if (existsSync(join(dir, 'marnet_searoute.geojson'))) {
+      return dir;
+    }
+  }
+  throw new Error(
+    'supply-network-reference geo-raw data not found. Run "npm run fetch:data".'
+  );
+}
+
+/**
+ * Resolve path to `geo/countries.geojson` from `supply-network-reference` topology pack.
+ */
+export function resolveCountriesGeoJsonPath(rootDir) {
+  const refDir = resolveSupplyRefDir(rootDir);
+  const geoPath = join(refDir, 'geo', 'countries.geojson');
+  if (existsSync(geoPath)) {
+    return geoPath;
+  }
+  throw new Error(
+    `countries.geojson not found at ${geoPath}. Ensure supply-network-reference v1.1.0+ topology pack is synced.`
   );
 }
 
@@ -45,17 +80,50 @@ export function anchorToShortId(anchor) {
 }
 
 /**
- * Load anchors, sites, lanes, and optional manifest from supply-network-reference.
+ * Load v1.1.0 core + topology + optional geo-raw metadata from supply-network-reference.
  */
 export async function loadSupplyRef(rootDir) {
   const dir = resolveSupplyRefDir(rootDir);
-  const [anchors, sites, lanes, manifest] = await Promise.all([
+  const [
+    anchors,
+    sites,
+    lanes,
+    manifest,
+    portGroups,
+    chokepointBindings,
+    landCorridors,
+    zhNames,
+  ] = await Promise.all([
     readFile(join(dir, 'anchors.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'sites.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'lanes.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'manifest.json'), 'utf8').then(JSON.parse).catch(() => null),
+    readFile(join(dir, 'port-groups.json'), 'utf8').then(JSON.parse).catch(() => ({})),
+    readFile(join(dir, 'topology', 'chokepoint-bindings.json'), 'utf8').then(JSON.parse).catch(() => null),
+    readFile(join(dir, 'topology', 'land-corridors.json'), 'utf8').then(JSON.parse).catch(() => null),
+    readFile(join(dir, 'i18n', 'zh-names.json'), 'utf8').then(JSON.parse).catch(() => ({})),
   ]);
-  return { dir, anchors, sites, lanes, manifest };
+
+  let rawDir = null;
+  try {
+    rawDir = resolveRawDataDir(rootDir);
+  } catch {
+    rawDir = null;
+  }
+
+  return {
+    dir,
+    anchors,
+    sites,
+    lanes,
+    manifest,
+    portGroups,
+    chokepointBindings,
+    landCorridors,
+    zhNames,
+    countriesGeoPath: join(dir, 'geo', 'countries.geojson'),
+    rawDir,
+  };
 }
 
 /**

@@ -4,7 +4,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRouter } from './engine/router.mjs';
 import { createRouteCache } from './cache/route-cache.mjs';
-import { buildCohortPairsFromRef, loadSupplyRef } from './lib/supply-ref.mjs';
+import { buildCohortPairsFromRef, loadSupplyRef, resolveCountriesGeoJsonPath } from './lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -363,7 +363,15 @@ export async function createRouterService({
         return;
       }
 
-      // Static UI files
+      // Static UI & reference geo files
+      if (req.method === 'GET' && pathname === '/countries.geojson') {
+        const geoPath = resolveCountriesGeoJsonPath(ROOT_DIR);
+        const content = await readFile(geoPath);
+        res.writeHead(200, { 'content-type': 'application/geo+json; charset=utf-8' });
+        res.end(content);
+        return;
+      }
+
       if (req.method === 'GET') {
         const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
         const filePath = resolve(PUBLIC_DIR, relPath);
