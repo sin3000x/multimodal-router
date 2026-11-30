@@ -264,6 +264,42 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       ];
     }
 
+    if (node.type === 'country' && node.country) {
+      const inCountry = ports
+        .filter((port) => port.country === node.country && !avoidSet?.has(port.id))
+        .sort(
+          (a, b) =>
+            gatewayRankScore(0, a, false) - gatewayRankScore(0, b, false) ||
+            (b.isHub ? 1 : 0) - (a.isHub ? 1 : 0) ||
+            (b.isMajor ? 1 : 0) - (a.isMajor ? 1 : 0) ||
+            a.id.localeCompare(b.id)
+        );
+      if (inCountry.length) {
+        const seenVertices = new Set();
+        const out = [];
+        for (const port of inCountry) {
+          if (out.length >= limit) break;
+          if (seenVertices.has(port.marnetVertexId)) continue;
+          if (/petroleum|lpg|terminal/i.test(port.name_en) && !port.curated && out.length > 0) {
+            continue;
+          }
+          seenVertices.add(port.marnetVertexId);
+          out.push({
+            port,
+            drayageKm: 0,
+            drayageMode: 'road',
+            viaCorridor: null,
+            drayageCoords: null,
+            border: { days: 0, cost: 0, reliabilityDrop: 0 },
+            preferred: true,
+            isHomePort: true,
+            isRemoteAlternate: false,
+          });
+        }
+        if (out.length) return out;
+      }
+    }
+
     const homePortIds = new Set(portGroups[node.id]?.ports ?? []);
     const candidates = new Map();
 
@@ -409,7 +445,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
   function buildSeaCandidate(originNode, destNode, og, dg, pathResult, { includeGeometry, isPrimary }) {
     const legs = [];
     const legOptions = [];
-    if (og.port.id !== originNode.id) {
+    if (og.port.id !== originNode.id && og.drayageKm > 0) {
       legs.push({
         kind: 'drayage',
         mode: og.drayageMode || 'road',
@@ -461,7 +497,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       isDestHomePort: Boolean(dg.isHomePort || dg.port.id === destNode.id),
     });
 
-    if (dg.port.id !== destNode.id) {
+    if (dg.port.id !== destNode.id && dg.drayageKm > 0) {
       legs.push({
         kind: 'drayage',
         mode: dg.drayageMode || 'road',
@@ -510,6 +546,8 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       }
       nodeSequence.push(leg.to);
     }
+    if (nodeSequence[0] !== originNode.id) nodeSequence.unshift(originNode.id);
+    if (nodeSequence[nodeSequence.length - 1] !== destNode.id) nodeSequence.push(destNode.id);
 
     const metrics = scoreRoute('sea', legs, {
       chokepointCount: chokepoints.length,

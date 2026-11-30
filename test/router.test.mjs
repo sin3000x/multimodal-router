@@ -470,4 +470,19 @@ test('Country-name search surfaces major hubs/airports/cities and routes to coun
   assert.equal(airToEgypt.destination.id, 'EG');
   assert.ok(airToEgypt.routes.length >= 1);
   assert.equal(airToEgypt.routes[0].destGateway.id, 'CAI');
+
+  const seaToEgypt = router.findRoutes({ from: 'CNSZX', to: '埃及', modes: ['sea'], maxRoutes: 8 });
+  assert.equal(seaToEgypt.destination.id, 'EG');
+  assert.ok(seaToEgypt.routes.length >= 1);
+  assert.ok(
+    seaToEgypt.routes.some((r) => ['EGPSD', 'EGALY', 'EGDAM'].includes(r.destGateway.id)),
+    `expected Tier 1/2 Egyptian gateway (EGPSD/EGALY/EGDAM), got ${seaToEgypt.routes.map((r) => r.destGateway.id).join(', ')}`
+  );
+  assert.equal(seaToEgypt.routes[0].destGateway.id, 'EGPSD');
+  assert.equal(seaToEgypt.routes[0].nodeSequence[0], 'CNSNZ');
+  assert.equal(seaToEgypt.routes[0].nodeSequence.at(-1), 'EG');
+
+  const seaToLandlocked = router.findRoutes({ from: 'CNSZX', to: 'CH', modes: ['sea'], maxRoutes: 4 });
+  assert.equal(seaToLandlocked.destination.id, 'CH');
+  assert.ok(seaToLandlocked.routes.length >= 1, 'landlocked country should still resolve via fallback ports');
 });
