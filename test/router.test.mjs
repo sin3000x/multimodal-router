@@ -497,3 +497,12 @@ test('Country-name search surfaces major hubs/airports/cities and routes to coun
     `expected NLAMS -> CN to include PVG or PEK, got ${airToCN.routes.map((r) => r.destGateway.id).join(', ')}`
   );
 });
+
+test('Regional origin airports can connect 1-stop via domestic hubs without regressing major trunk routes', () => {
+  const regional = router.findRoutes({ from: 'HSC', to: 'JFK', modes: ['air'], maxRoutes: 6 });
+  assert.ok(regional.routes.length >= 1, 'expected HSC -> JFK to find 1-stop air route via domestic hub');
+  assert.ok(
+    regional.routes.some((r) => r.viaHub?.id === 'PVG' || r.viaHub?.id === 'CAN' || r.viaHub?.id === 'PEK'),
+    `expected domestic hub transfer for HSC -> JFK, got ${regional.routes.map((r) => r.viaHub?.id).join(', ')}`
+  );
+});

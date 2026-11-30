@@ -450,12 +450,15 @@ export function createAirRouter(graph) {
         if (hub.id === oaCand.airport.id || hub.id === da.airport.id) continue;
         if (avoidSet.has(hub.id)) continue;
         if (!hub.isHub && (hub.routeCount ?? 0) < 25) continue;
-        if (
-          oaCand.airport.country !== da.airport.country &&
-          hub.country &&
-          (hub.country === oaCand.airport.country || hub.country === da.airport.country)
-        ) {
-          continue;
+        const originIsMajorHub = Boolean(oaCand.airport.isHub && (oaCand.airport.routeCount ?? 0) >= 25);
+        const destIsMajorHub = Boolean(da.airport.isHub && (da.airport.routeCount ?? 0) >= 25);
+        if (oaCand.airport.country !== da.airport.country && hub.country) {
+          // Allow origin-country domestic feeder hubs for regional/inland origins (non-major hubs),
+          // while keeping major international origin hubs focused on third-country hubs for diversity.
+          if (hub.country === oaCand.airport.country && originIsMajorHub) continue;
+          // Symmetrically, allow destination-country hubs only when the destination is not already a major hub,
+          // preventing pointless domestic tail hops (e.g. PVG -> MUC -> FRA) on major trunk corridors.
+          if (hub.country === da.airport.country && destIsMajorHub) continue;
         }
 
         const e1 = hasAirnet ? neighbors.get(hub.id) : { carriers: 2, isFreighter: false };
