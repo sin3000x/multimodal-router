@@ -1,8 +1,9 @@
-export const MODE_ORDER = ['sea', 'air', 'rail', 'road', 'local'];
+export const MODE_ORDER = ['sea', 'air', 'sea-air', 'rail', 'road', 'local'];
 
 export const MODE_LABELS = {
   sea: '海运',
   air: '空运',
+  'sea-air': '海空联运',
   rail: '铁路',
   road: '公路',
   local: '本地接驳',

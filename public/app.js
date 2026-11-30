@@ -31,7 +31,7 @@ const ROLE_LABELS = {
   hub: '中转枢纽',
 };
 
-const MODE_LABELS = { sea: '海运', air: '空运', rail: '铁路', road: '公路', local: '本地接驳', fir: 'FIR空域' };
+const MODE_LABELS = { sea: '海运', air: '空运', 'sea-air': '海空联运', rail: '铁路', road: '公路', local: '本地接驳', fir: 'FIR空域' };
 const NODE_GROUPS = {
   port: { label: '港口', color: 'sea' },
   airport: { label: '机场', color: 'air' },
@@ -166,6 +166,7 @@ function getCssTokens() {
     modes: {
       sea: get('--sea', '#0284c7'),
       air: get('--air', '#7c3aed'),
+      'sea-air': get('--sea-air', '#0d9488'),
       rail: get('--rail', '#059669'),
       road: get('--road', '#d97706'),
       local: get('--road', '#d97706'),
