@@ -450,3 +450,24 @@ test('Reference IDs (<kind>:<code>) normalize cleanly in from/to and avoid', () 
   assert.ok(res.routes.length >= 1);
   assert.ok(res.routes.every((r) => !r.chokepoints.some((c) => c.id === 'CP_HORMUZ')));
 });
+
+test('Country-name search surfaces major hubs/airports/cities and routes to country air hub', () => {
+  for (const q of ['埃及', 'Egypt']) {
+    const nodes = router.searchNodes({ q, endpoint: true, limit: 8 });
+    assert.ok(nodes.length >= 2, `expected results for ${q}`);
+    assert.ok(nodes.every((n) => n.type !== 'country'));
+    assert.ok(nodes.some((n) => n.id === 'EGCAI'), `expected EGCAI for ${q}`);
+    assert.ok(nodes.some((n) => n.id === 'CAI'), `expected CAI for ${q}`);
+  }
+
+  const egAirports = router.searchNodes({ q: '埃及', type: 'airport', endpoint: true, limit: 5 });
+  assert.equal(egAirports[0]?.id, 'CAI');
+
+  const compound = router.searchNodes({ q: '埃及开罗', endpoint: true, limit: 5 });
+  assert.ok(compound.some((n) => n.id === 'EGCAI' || n.id === 'CAI'));
+
+  const airToEgypt = router.findRoutes({ from: 'CNSNZ', to: '埃及', modes: ['air'], maxRoutes: 4 });
+  assert.equal(airToEgypt.destination.id, 'EG');
+  assert.ok(airToEgypt.routes.length >= 1);
+  assert.equal(airToEgypt.routes[0].destGateway.id, 'CAI');
+});

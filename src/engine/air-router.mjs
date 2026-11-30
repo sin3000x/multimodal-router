@@ -61,6 +61,18 @@ export function createAirRouter(graph) {
       if (hasAirnet && !airAdj.has(node.id)) return [];
       return [{ airport: node, drayageKm: 0 }];
     }
+    if (node.type === 'country' && node.country) {
+      const inCountry = gatewayAirports
+        .filter((ap) => ap.country === node.country && !avoidSet?.has(ap.id))
+        .sort((a, b) => {
+          const score = (ap) =>
+            (ap.isHub ? 1000 : 0) + (ap.curated ? 300 : 0) + (ap.isMajor ? 100 : 0) + (ap.routeCount ?? 0);
+          return score(b) - score(a);
+        });
+      if (inCountry.length) {
+        return inCountry.slice(0, limit).map((airport) => ({ airport, drayageKm: 0 }));
+      }
+    }
     const candidates = [];
     for (const ap of gatewayAirports) {
       if (avoidSet?.has(ap.id)) continue;

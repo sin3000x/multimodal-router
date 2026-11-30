@@ -70,6 +70,12 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const passageRes = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q: '苏伊士运河', endpoint: '1' })}`);
     assert.ok(!(await passageRes.json()).nodes.some(({ id }) => id === 'CP_SUEZ'));
 
+    const egyptRes = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q: '埃及', endpoint: '1', limit: '8' })}`);
+    assert.equal(egyptRes.status, 200);
+    const egyptNodes = (await egyptRes.json()).nodes;
+    assert.ok(egyptNodes.some((n) => n.id === 'EGCAI'));
+    assert.ok(egyptNodes.some((n) => n.id === 'CAI'));
+
     const graphNodesRes = await fetch(`${baseUrl}/v1/graph/nodes`);
     assert.equal(graphNodesRes.status, 200);
     const graphNodes = await graphNodesRes.json();

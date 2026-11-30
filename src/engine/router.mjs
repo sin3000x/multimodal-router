@@ -16,6 +16,7 @@ export function createRouter(compiledGraph) {
   const nodesByAlias = new Map();
   const searchTermsById = new Map();
   const portGroupNamesById = new Map();
+  const countryTermsByCode = new Map();
   const landConnectionsByNode = new Map();
 
   for (const [cityId, { aliases, ports }] of Object.entries(portGroups)) {
@@ -44,6 +45,15 @@ export function createRouter(compiledGraph) {
   }
 
   for (const node of nodes) {
+    if (node.type === 'country') {
+      const code = fold(node.id);
+      const names = [node.name_zh, node.name_en].map(fold).filter(Boolean);
+      const aliases = (node.aliases ?? [])
+        .filter((a) => !String(a).startsWith('country:'))
+        .map(fold)
+        .filter(Boolean);
+      countryTermsByCode.set(node.id, { code, names, aliases });
+    }
     for (const rid of node.refIds ?? (node.refId ? [node.refId] : [])) {
       nodeByRefId.set(rid, node);
     }
@@ -156,10 +166,32 @@ export function createRouter(compiledGraph) {
           return !portQuery || [...names, ...aliases].some((term) => term.startsWith(portQuery));
         })) score = 150;
       }
+      if (score === 0 && n.country) {
+        const ct = countryTermsByCode.get(n.country);
+        if (ct) {
+          const ctTerms = [...ct.names, ...ct.aliases];
+          if (ct.names.includes(query) || ct.aliases.includes(query) || (query.length === 2 && ct.code === query)) {
+            score = 50;
+          } else if (query.length >= 2 && ctTerms.some((t) => t.startsWith(query))) {
+            score = 40;
+          } else {
+            const matchedPrefix = ctTerms.find((term) => {
+              if (!query.startsWith(term)) return false;
+              const rest = query.slice(term.length).trim();
+              return rest.length > 0 && [...codes, ...names, ...aliases].some((t) => t.includes(rest));
+            });
+            if (matchedPrefix) score = 155;
+          }
+        }
+      }
       if (score > 0) {
         if (n.curated) score += 40;
         if (n.type === 'city') score += 20;
         if (n.isMajor) score += 10;
+        if (n.isHub) score += 8;
+        if (n.portTier === 1) score += 8;
+        else if (n.portTier === 2) score += 4;
+        if (n.routeCount) score += Math.min(12, Math.floor(n.routeCount / 15));
         matches.push({ node: n, score });
       }
     }
