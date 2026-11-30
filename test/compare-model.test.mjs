@@ -162,3 +162,21 @@ test('buildCompareModel handles empty avoid list as no-avoid', () => {
   assert.equal(model.hasAvoid, false);
   assert.ok(model.modeSummaries.every((m) => m.status === 'no-avoid'));
 });
+
+test('Explicit via routes appear alongside built-in detours in the compare view', () => {
+  const raw = router.compareDisruption({
+    from: 'CNSZX', to: 'AEDXB', via: 'TRMER', avoid: ['CP_HORMUZ'],
+  });
+  const model = buildCompareModel(raw, cpNames);
+  const via = model.modeSummaries.find(({ key }) => key === 'via:sea-land');
+  const sea = model.modeSummaries.find(({ key }) => key === 'sea');
+  assert.deepEqual(model.via, ['TRMER']);
+  assert.equal(via.status, 'via');
+  assert.equal(via.bestBaseline, null);
+  assert.equal(via.bestDisrupted.metrics.transitDays, 23.5);
+  assert.equal(via.bestDisrupted.metrics.costIndex, 31.29);
+  assert.equal(sea.bestDisrupted.destGateway.id, 'AEKLF');
+  assert.equal(sea.bestDisrupted.metrics.transitDays, 15.9);
+  assert.ok(model.getRoutes('detour').some(({ routeId }) => routeId === via.pairDisruptedId));
+  assert.ok(model.getRoutes('baseline').every(({ compareRole }) => compareRole !== 'via'));
+});

@@ -2,6 +2,7 @@ import { createEndpointPicker } from './endpoint-picker.js';
 import { initApiCatalog } from './api-catalog.js';
 import {
   buildCompareModel,
+  compareModeKey,
   COMPARE_ROLE_META,
   formatKm,
   formatDeltaDays,
@@ -29,6 +30,7 @@ const ROLE_LABELS = {
   chokepoint: '咽喉/空域',
   border: '陆路口岸',
   hub: '中转枢纽',
+  via: '指定中转点',
 };
 
 const MODE_LABELS = { sea: '海运', air: '空运', 'sea-air': '海空联运', rail: '铁路', road: '公路', local: '本地接驳', fir: 'FIR空域' };
@@ -392,7 +394,7 @@ function drawWaypointMarker(ctx, wp, x, y, modeColor, isHovered, isBlocked = fal
     ctx.arc(x, y, isHovered ? 7 : 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  } else if (wp.role === 'chokepoint' || wp.role === 'border' || wp.role === 'hub') {
+  } else if (['chokepoint', 'border', 'hub', 'via'].includes(wp.role)) {
     const r = isHovered ? 6 : 4.5;
     ctx.fillStyle = wp.role === 'chokepoint' ? '#f59e0b' : '#10b981';
     ctx.strokeStyle = '#ffffff';
@@ -2038,6 +2040,26 @@ function selectRoute(routeId, leg = null, anchor = null) {
   syncCompareSelection();
 }
 
+function viaStopNames(route) {
+  if (route.segments?.length) {
+    return route.segments.slice(0, -1).map(({ to }) => {
+      const waypoint = route.waypoints?.find(({ id, role }) => id === to && role === 'via');
+      return waypoint ? nodeLabel(waypoint) : to;
+    });
+  }
+  return route.viaHub ? [route.viaHub.code || route.viaHub.name] : [];
+}
+
+function gatewayChain(route, showIds = false) {
+  const label = (gateway) => showIds ? `${gateway.name} (${gateway.id})` : gateway.name;
+  return [label(route.originGateway), ...viaStopNames(route), label(route.destGateway)].join(' → ');
+}
+
+function routeModeColor(route) {
+  const mode = route.segments?.[0]?.mode ?? route.mode;
+  return `var(--${mode === 'local' ? 'road' : mode})`;
+}
+
 function renderRouteCard(route, leg) {
   const byId = (id) => document.getElementById(id);
   const roleBadge = byId('card-role');
@@ -2050,16 +2072,30 @@ function renderRouteCard(route, leg) {
     roleBadge.className = 'role-badge hidden';
   }
 
-  const via = route.viaHub ? ` → ${route.viaHub.code || route.viaHub.name}` : '';
   const likelihood = route.likelihood === 'primary' ? '主要方案' : '备选方案';
   byId('card-mode').textContent = route.modeLabel;
   byId('card-likelihood').textContent = route.detourReason ? `${likelihood} · ${route.detourReason}` : likelihood;
-  byId('card-gateways').textContent = `${route.originGateway.name} (${route.originGateway.id})${via} → ${route.destGateway.name} (${route.destGateway.id})`;
+  byId('card-gateways').textContent = gatewayChain(route, true);
   byId('card-leg').textContent = leg ? legSummary(leg) : '';
   byId('card-leg').classList.toggle('hidden', !leg);
   byId('card-distance').textContent = `${route.metrics.distanceKm} km`;
   byId('card-time').textContent = `${route.metrics.transitDays} 天`;
   byId('card-cost').textContent = route.metrics.costIndex;
+
+  const viaDetails = byId('card-via-details');
+  const segmentRows = (route.segments ?? []).map(({ modeLabel, metrics }) => {
+    const row = document.createElement('div');
+    row.textContent = `${modeLabel} · ${formatKm(metrics.distanceKm)} · ${metrics.transitDays} 天 · 成本 ${metrics.costIndex}`;
+    return row;
+  });
+  for (const transfer of route.transfers ?? []) {
+    const waypoint = route.waypoints?.find(({ id }) => id === transfer.at);
+    const row = document.createElement('div');
+    row.textContent = `${waypoint ? nodeLabel(waypoint) : transfer.at}换装 · ${transfer.dwellDays} 天 · 成本 ${transfer.costIndex}`;
+    segmentRows.push(row);
+  }
+  viaDetails.replaceChildren(...segmentRows);
+  viaDetails.classList.toggle('hidden', !segmentRows.length);
 
   const compareBar = byId('card-compare-bar');
   compareBar.replaceChildren();
@@ -2161,7 +2197,7 @@ function populateRouteSelect(routes) {
   const select = document.getElementById('route-select');
   if (!compareModel) {
     const options = routes.map((route) => {
-      const via = route.viaHub?.code || route.viaHub?.name;
+      const via = viaStopNames(route).join(' → ');
       const distinguishingStops = via || route.chokepoints.map((cp) => cp.name_zh).join('、');
       const name = [route.modeLabel, distinguishingStops, `${route.metrics.transitDays} 天`].filter(Boolean).join(' · ');
       return new Option(name, route.routeId);
@@ -2173,6 +2209,7 @@ function populateRouteSelect(routes) {
 
   const groups = [
     { label: '绕行 / 替代方案', roles: new Set(['detour', 'land-sub']) },
+    { label: '指定中转', roles: new Set(['via']) },
     { label: '受阻原基线', roles: new Set(['baseline-affected']) },
     { label: '未受阻方案', roles: new Set(['unchanged', 'baseline']) },
   ];
@@ -2184,7 +2221,7 @@ function populateRouteSelect(routes) {
     optgroup.label = group.label;
     for (const route of matched) {
       const roleShort = COMPARE_ROLE_META[route.compareRole]?.shortLabel;
-      const via = route.viaHub?.code || route.viaHub?.name;
+      const via = viaStopNames(route).join(' → ');
       const stops = via || route.chokepoints.map((cp) => cp.name_zh).join('、');
       const deltaHint = route.showDelta && route.deltaDays != null ? ` (${formatDeltaDays(route.deltaDays)})` : '';
       const label = [
@@ -2206,12 +2243,12 @@ function buildRouteBriefCell(route) {
   const main = document.createElement('div');
   main.className = 'route-cell-main';
   main.textContent = `${route.metrics.transitDays} 天 · ${formatKm(route.metrics.distanceKm)}`;
+  if (route.compareRole === 'via') main.textContent += ` · 成本 ${route.metrics.costIndex}`;
 
   const sub = document.createElement('div');
   sub.className = 'route-cell-sub';
-  const via = route.viaHub ? ` → ${route.viaHub.code || route.viaHub.name}` : '';
   const cps = route.chokepoints.map((cp) => cp.name_zh).join('、');
-  const gw = `${route.originGateway.name}${via} → ${route.destGateway.name}`;
+  const gw = gatewayChain(route);
   sub.textContent = cps ? `${gw} · 经 ${cps}` : gw;
   sub.title = sub.textContent;
 
@@ -2231,7 +2268,7 @@ function syncCompareSelection() {
     tr.classList.toggle('is-selected', tr.dataset.routeId === activeRouteId);
   }
   for (const tr of document.querySelectorAll('#compare-summary-body tr')) {
-    tr.classList.toggle('is-selected', Boolean(activeRoute && tr.dataset.mode === activeRoute.mode));
+    tr.classList.toggle('is-selected', Boolean(activeRoute && tr.dataset.mode === compareModeKey(activeRoute)));
   }
   for (const btn of document.querySelectorAll('#compare-summary-body .cmp-act-btn')) {
     btn.classList.toggle('active', btn.dataset.routeId === activeRouteId);
@@ -2270,6 +2307,9 @@ function renderComparePanel() {
   if (!compareModel.hasAvoid) {
     notice.textContent = '请在左侧选择要避让的节点或通道，再计算绕行对比。';
     notice.classList.remove('hidden');
+  } else if (compareModel.via.length && !compareModel.disruptedRoutes.some((route) => route.compareRole === 'via')) {
+    notice.textContent = '当前避让条件下，指定中转点无可用方案。';
+    notice.classList.remove('hidden');
   } else {
     notice.classList.add('hidden');
   }
@@ -2294,7 +2334,7 @@ function renderComparePanel() {
   // Render mode summary table
   const summaryRows = compareModel.modeSummaries.map((row) => {
     const tr = document.createElement('tr');
-    tr.dataset.mode = row.mode;
+    tr.dataset.mode = row.key;
     tr.onclick = () => focusCompareRoute(row.pairDisruptedId ?? row.pairBaselineId);
 
     const tdMode = document.createElement('td');
@@ -2302,7 +2342,7 @@ function renderComparePanel() {
     modeWrap.className = 'mode-cell';
     const dot = document.createElement('i');
     dot.className = 'mode-dot';
-    dot.style.background = `var(--${row.mode === 'local' ? 'road' : row.mode})`;
+    dot.style.background = routeModeColor(row.bestDisrupted ?? row.bestBaseline);
     modeWrap.append(dot, document.createTextNode(row.modeLabel));
     tdMode.appendChild(modeWrap);
 
@@ -2406,16 +2446,15 @@ function renderComparePanel() {
     modeWrap.className = 'mode-cell';
     const dot = document.createElement('i');
     dot.className = 'mode-dot';
-    dot.style.background = `var(--${route.mode === 'local' ? 'road' : route.mode})`;
+    dot.style.background = routeModeColor(route);
     modeWrap.append(dot, document.createTextNode(route.modeLabel));
     tdMode.appendChild(modeWrap);
 
     const tdStops = document.createElement('td');
-    const via = route.viaHub ? ` → ${route.viaHub.code || route.viaHub.name}` : '';
     const cps = route.chokepoints.map((cp) => cp.name_zh).join('、');
     const gwMain = document.createElement('div');
     gwMain.className = 'route-cell-main';
-    gwMain.textContent = `${route.originGateway.name}${via} → ${route.destGateway.name}`;
+    gwMain.textContent = gatewayChain(route);
     const gwSub = document.createElement('div');
     gwSub.className = 'route-cell-sub';
     gwSub.textContent = cps ? `经 ${cps}` : '直达 / 无经停咽喉';
@@ -2443,7 +2482,7 @@ function renderComparePanel() {
       tdDelta.textContent = '经过避让点';
     } else {
       tdDelta.className = 'num delta-flat';
-      tdDelta.textContent = '无变化';
+      tdDelta.textContent = route.compareRole === 'via' ? '—' : '无变化';
     }
 
     tr.append(tdRole, tdMode, tdStops, tdKm, tdDays, tdCost, tdDelta);
@@ -2672,10 +2711,68 @@ function initAvoidPicker(chokepoints) {
   };
 }
 
+function initViaFields() {
+  const fields = document.getElementById('via-fields');
+  const template = document.getElementById('via-field-template');
+  const entries = [];
+  let nextId = 0;
+
+  function updateLabels() {
+    entries.forEach(({ field, label, remove }, index) => {
+      label.textContent = entries.length === 1 ? '中转点（可选）' : `中转点 ${index + 1}`;
+      remove.setAttribute('aria-label', `移除${label.textContent}`);
+      remove.hidden = entries.length === 1 && !field.querySelector('input').value;
+    });
+  }
+
+  function add(focus = false) {
+    const field = template.content.firstElementChild.cloneNode(true);
+    const input = field.querySelector('input');
+    const list = field.querySelector('[role="listbox"]');
+    const label = field.querySelector('label');
+    const remove = field.querySelector('.remove-via');
+    input.id = `via-input-${++nextId}`;
+    list.id = `${input.id}-options`;
+    label.htmlFor = input.id;
+    input.setAttribute('aria-controls', list.id);
+    fields.append(field);
+    const picker = createEndpointPicker(input, { fetchJson, describe: describeEndpoint, submit: runQuery });
+    const entry = { field, input, label, remove, picker };
+    entries.push(entry);
+    remove.onclick = () => {
+      picker.close();
+      const index = entries.indexOf(entry);
+      entries.splice(index, 1);
+      field.remove();
+      if (!entries.length) add(true);
+      else (entries[index] ?? entries.at(-1)).input.focus();
+      updateLabels();
+    };
+    input.addEventListener('input', updateLabels);
+    list.addEventListener('click', updateLabels);
+    updateLabels();
+    if (focus) input.focus();
+  }
+
+  document.getElementById('add-via').onclick = () => {
+    const empty = entries.find(({ picker }) => !picker.value);
+    if (empty) empty.input.focus();
+    else add(true);
+  };
+  add();
+  return {
+    values: () => entries.map(({ picker }) => picker.value).filter(Boolean),
+    close: () => entries.forEach(({ picker }) => picker.close()),
+    focusValue: (value) => entries.find(({ picker }) => picker.value === value)?.input.focus(),
+  };
+}
+
 function getRoutePayload() {
+  const via = viaFields.values();
   return {
     from: endpointPickers.from.value,
     to: endpointPickers.to.value,
+    ...(via.length && { via }),
     modes: selectedModes(),
     avoid: selectedAvoid(),
     maxRoutes: 8,
@@ -2690,6 +2787,7 @@ async function runQuery() {
   const { from, to, avoid } = payload;
   const summary = document.getElementById('route-summary');
   for (const picker of Object.values(endpointPickers)) picker.close();
+  viaFields.close();
   closeWaypointMenu();
   if (!from || !to) {
     summary.textContent = `请输入${!from ? '起运地' : '目的地'}`;
@@ -2716,6 +2814,10 @@ async function runQuery() {
       summary.textContent = `未找到起运地「${from}」，可输入地点名并从候选中选择`;
     } else if (error.message.startsWith('Unknown destination node:')) {
       summary.textContent = `未找到目的地「${to}」，可输入地点名并从候选中选择`;
+    } else if (error.message.startsWith('Unknown via node: ')) {
+      const value = error.message.slice('Unknown via node: '.length);
+      summary.textContent = `未找到中转点「${value}」，可输入地点名并从候选中选择`;
+      viaFields.focusValue(value);
     } else {
       summary.textContent = `路径计算失败：${error.message}`;
     }
@@ -2743,8 +2845,11 @@ async function runQuery() {
     renderRoutes(routes, { initialRouteId: compareModel.defaultRouteId(compareLayer) });
   } else {
     compareModel = null;
-    const routes = data.routes ?? data.baseline ?? [];
-    summary.textContent = `${data.origin.name_zh} → ${data.destination.name_zh} · 共 ${routes.length} 条评估路径`;
+    const routes = data.routes ?? data.viaRoutes ?? data.baseline ?? [];
+    const heading = `${data.origin.name_zh} → ${data.destination.name_zh}`;
+    summary.textContent = data.via?.length
+      ? `${heading} · ${routes.length ? `指定中转方案 ${routes.length} 条` : '指定中转点无可用方案'}`
+      : `${heading} · 共 ${routes.length} 条评估路径`;
     renderRoutes(routes);
   }
   refreshHealth();
@@ -2809,6 +2914,7 @@ const endpointPickers = Object.fromEntries(['from', 'to'].map((key) => [
     submit: () => runQuery(),
   }),
 ]));
+const viaFields = initViaFields();
 
 initApiCatalog({ fetchJson, getRoutePayload, nodeGroups, groupLabels: NODE_GROUPS });
 

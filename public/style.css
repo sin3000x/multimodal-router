@@ -260,6 +260,8 @@ body {
   overflow: hidden;
   clip-path: inset(50%);
 }
+.via-field-heading { display: flex; align-items: center; justify-content: space-between; }
+.add-via { margin-bottom: 10px; }
 
 .quick-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .preset-btn {

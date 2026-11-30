@@ -14,8 +14,13 @@ export const COMPARE_ROLE_META = {
   baseline: { label: '基线方案', shortLabel: '基线', tone: 'muted' },
   detour: { label: '绕行方案', shortLabel: '绕行', tone: 'warning' },
   'land-sub': { label: '陆路替代', shortLabel: '陆路替代', tone: 'success' },
+  via: { label: '指定中转', shortLabel: '指定中转', tone: 'success' },
   unchanged: { label: '未受影响', shortLabel: '未受影响', tone: 'neutral' },
 };
+
+export function compareModeKey(route) {
+  return route.compareRole === 'via' ? `via:${route.mode}` : route.mode;
+}
 
 export function routeSignature(route) {
   const cps = (route.chokepoints ?? []).map((cp) => cp.id).join(',');
@@ -173,11 +178,22 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
       pairedRouteId: null,
     };
   });
+  for (const route of compareData.viaRoutes ?? []) {
+    disruptedRoutes.push({
+      ...route,
+      routeId: `via::${route.routeId}`,
+      rawRouteId: route.routeId,
+      compareGroup: 'disrupted',
+      compareRole: 'via',
+      signature: routeSignature(route),
+    });
+  }
 
   const dispByMode = new Map();
   for (const r of disruptedRoutes) {
-    if (!dispByMode.has(r.mode)) dispByMode.set(r.mode, []);
-    dispByMode.get(r.mode).push(r);
+    const key = compareModeKey(r);
+    if (!dispByMode.has(key)) dispByMode.set(key, []);
+    dispByMode.get(key).push(r);
   }
 
   const modesPresent = MODE_ORDER.filter(
@@ -187,13 +203,15 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
     if (!modesPresent.includes(m)) modesPresent.push(m);
   }
 
-  const modeSummaries = modesPresent.map((mode) => {
-    const modeBase = baseByMode.get(mode) ?? [];
-    const modeDisp = dispByMode.get(mode) ?? [];
+  const modeSummaries = modesPresent.map((key) => {
+    const modeBase = baseByMode.get(key) ?? [];
+    const modeDisp = dispByMode.get(key) ?? [];
     const bestBaseline = sortByFastest(modeBase)[0] ?? null;
     const bestAffectedBaseline =
       sortByFastest(modeBase.filter((r) => r.isAffected))[0] ?? null;
     const bestDisrupted = sortByFastest(modeDisp)[0] ?? null;
+    const via = bestDisrupted?.compareRole === 'via';
+    const mode = bestDisrupted?.mode ?? key;
     const affectedCount = modeBase.filter((r) => r.isAffected).length;
 
     let status = 'unchanged';
@@ -201,7 +219,12 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
     let statusTone = 'neutral';
     let severityRank = 4;
 
-    if (!hasAvoid) {
+    if (via) {
+      status = 'via';
+      statusLabel = '指定中转';
+      statusTone = 'success';
+      severityRank = 2;
+    } else if (!hasAvoid) {
       status = 'no-avoid';
       statusLabel = '未设受阻';
       statusTone = 'muted';
@@ -248,8 +271,9 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
     const pairDisruptedId = bestDisrupted?.routeId ?? null;
 
     return {
+      key,
       mode,
-      modeLabel: MODE_LABELS[mode] || mode,
+      modeLabel: via ? bestDisrupted.modeLabel : MODE_LABELS[mode] || mode,
       status,
       statusLabel,
       statusTone,
@@ -274,7 +298,7 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
       MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode)
   );
 
-  const summaryByMode = new Map(modeSummaries.map((s) => [s.mode, s]));
+  const summaryByMode = new Map(modeSummaries.map((s) => [s.key, s]));
 
   for (const r of disruptedRoutes) {
     if (r.compareRole === 'detour') {
@@ -294,10 +318,11 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
 
   const roleOrder = {
     detour: 0,
-    'baseline-affected': 1,
-    'land-sub': 2,
-    unchanged: 3,
-    baseline: 4,
+    via: 1,
+    'baseline-affected': 2,
+    'land-sub': 3,
+    unchanged: 4,
+    baseline: 5,
   };
   const bothRoutes = [...disruptedRoutes, ...extraBaselines].sort(
     (a, b) => (roleOrder[a.compareRole] ?? 9) - (roleOrder[b.compareRole] ?? 9)
@@ -345,6 +370,7 @@ export function buildCompareModel(compareData, avoidNameById = new Map()) {
   };
 
   return {
+    via: compareData.via ?? [],
     avoidIds,
     avoidSet,
     hasAvoid,

@@ -28,7 +28,7 @@
     <aside class="controls">
       <div class="control-settings">
         <section class="panel">
-          <h2>起终点设置</h2>
+          <h2>起终点与中转</h2>
           <div class="field endpoint-field">
             <label for="from-input">起运地</label>
             <input id="from-input" role="combobox" aria-autocomplete="list" aria-expanded="false"
@@ -51,6 +51,24 @@
             </div>
             <span class="endpoint-status" role="status"></span>
           </div>
+
+          <div id="via-fields"></div>
+          <button id="add-via" type="button" class="link-btn add-via">＋ 添加中转点</button>
+          <template id="via-field-template">
+            <div class="field endpoint-field">
+              <div class="via-field-heading">
+                <label></label>
+                <button type="button" class="link-btn remove-via">移除</button>
+              </div>
+              <input role="combobox" aria-autocomplete="list" aria-expanded="false"
+                autocomplete="off" spellcheck="false" placeholder="例如 梅尔辛、TRMER" />
+              <div class="endpoint-dropdown" hidden>
+                <div role="listbox" aria-label="中转点候选"></div>
+                <div class="endpoint-message" aria-hidden="true"></div>
+              </div>
+              <span class="endpoint-status" role="status"></span>
+            </div>
+          </template>
 
           <div class="quick-presets">
             <button type="button" class="preset-btn"><span data-from="CNSNZ">深圳</span> → <span data-to="NLAMS">阿姆斯特丹</span></button>
@@ -203,6 +221,7 @@
               <div class="metric"><span>成本指数</span><strong id="card-cost"></strong></div>
             </div>
             <div id="card-compare-bar" class="card-compare-bar hidden"></div>
+            <div id="card-via-details" class="card-leg hidden"></div>
             <div id="card-chips" class="cp-chips hidden"></div>
             <details id="card-waypoints" class="card-waypoints hidden">
               <summary id="card-waypoint-summary">途经节点</summary>
