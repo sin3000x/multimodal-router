@@ -30,7 +30,8 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
 
     const shanghaiRes = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q: '上海', endpoint: '1', limit: '8' })}`);
     const shanghai = (await shanghaiRes.json()).nodes;
-    assert.equal(shanghai[0].id, 'CNSHA');
+    assert.equal(shanghai[0].id, 'CNSGH');
+    assert.equal(shanghai[0].refId, 'city:CNSGH');
     assert.ok(shanghai.some((n) => n.id === 'PVG' && n.name_zh === '上海浦东机场'));
     assert.ok(shanghai.some((n) => n.id === 'SHA'));
 
@@ -39,7 +40,7 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
       const res = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q, endpoint: '1', limit: '8' })}`);
       assert.equal(res.status, 200);
       const { nodes } = await res.json();
-      assert.equal(nodes[0].id, 'CNSZX');
+      assert.equal(nodes[0].id, 'CNSNZ');
       assert.deepEqual(nodes.filter((node) => node.type === 'port').map((node) => node.id).sort(), [...shenzhenPorts].sort());
     }
 
@@ -47,14 +48,14 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.deepEqual((await shekouRes.json()).nodes.map((node) => node.id), ['CNSHK']);
 
     for (const [q, parent, ports] of [
-      ['广州', 'CNCAN', ['CNNSA', 'CNHUA']],
-      ['上海', 'CNSHA', ['CNYAN']],
+      ['广州', 'CNGGZ', ['CNNSA', 'CNHUA']],
+      ['上海', 'CNSGH', ['CNSHA', 'CNYAN']],
       ['宁波舟山港', 'CNNGB', ['CNZOS']],
       ['天津', 'CNTSN', ['CNXIP', 'CNTGU']],
       ['迪拜', 'AEDXB', ['AEJEA', 'AEPRA']],
       ['伦敦', 'GBLON', ['GBLGP', 'GBTIL']],
       ['雅加达', 'IDJKT', ['IDTPP']],
-      ['巴淡岛', 'IDBTH', ['IDBUR', 'IDKAB', 'IDPBA', 'IDSKP']],
+      ['巴淡岛', 'IDBTM', ['IDBUR', 'IDKAB', 'IDPBA', 'IDSKP']],
     ]) {
       const res = await fetch(`${baseUrl}/v1/nodes?${new URLSearchParams({ q, endpoint: '1', limit: '8' })}`);
       assert.equal(res.status, 200);
@@ -77,13 +78,13 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.ok(graphNodes.nodes.some((node) => node.id === 'PVG' && node.type === 'airport' && node.routeCount > 0));
     assert.ok(graphNodes.nodes.some((node) => node.id === 'NLRTM' && node.portTier === 1 && node.hasMarnet === true));
     assert.ok(graphNodes.nodes.some((node) => node.id === 'AS_RUSSIA' && Array.isArray(node.boxes) && node.boxes.length > 0 && Array.isArray(node.firs) && node.firs.length > 0 && Array.isArray(node.polygons) && node.polygons.length > 0));
-    assert.ok(graphNodes.nodes.some((node) => node.id === 'CNSZX' && node.landDegree > 0));
+    assert.ok(graphNodes.nodes.some((node) => node.id === 'CNSNZ' && node.refId === 'city:CNSNZ' && node.landDegree > 0));
     assert.ok(graphNodes.nodes.every((node) => Number.isFinite(node.lon) && Number.isFinite(node.lat)));
     const gatewayTypeById = new Map(graphNodes.nodes.map(({ id, gatewayType }) => [id, gatewayType]));
     for (const [id, gatewayType] of [
       ['NLRTM', 'water'], ['KZAAU', 'water'], ['PVG', 'air'], ['HKG', 'air'],
       ['CNALA', 'land'], ['BORDER_SZ_HK', 'land'],
-      ['DAL', undefined], ['DEDUI', undefined], ['CNSZX', undefined],
+      ['DAL', undefined], ['DEDUI', undefined], ['CNSNZ', undefined],
     ]) {
       assert.ok(gatewayTypeById.has(id), id);
       assert.equal(gatewayTypeById.get(id), gatewayType, id);
@@ -121,25 +122,26 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const cpRes = await fetch(`${baseUrl}/v1/chokepoints`);
     assert.equal(cpRes.status, 200);
     const cpData = await cpRes.json();
-    assert.ok(cpData.chokepoints.some((c) => c.id === 'CP_SUEZ' && c.affectedLaneCount > 0));
+    assert.ok(cpData.chokepoints.some((c) => c.id === 'CP_SUEZ' && c.refId === 'chokepoint:suez-canal' && c.affectedLaneCount > 0));
 
-    // 4. POST /v1/routes miss -> alias & legacy IDs share exact same cache entry!
+    // 4. POST /v1/routes miss -> alias, refId & legacy IDs share exact same cache entry!
     const r1 = await fetch(`${baseUrl}/v1/routes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ from: 'CNSZX', to: 'NLAMS', maxRoutes: 6 }),
+      body: JSON.stringify({ from: 'CNSNZ', to: 'NLAMS', maxRoutes: 6 }),
     });
     assert.equal(r1.status, 200);
     const d1 = await r1.json();
     assert.equal(d1.meta.cache.hit, false);
-    assert.equal(d1.origin.id, 'CNSZX');
+    assert.equal(d1.origin.id, 'CNSNZ');
+    assert.equal(d1.origin.refId, 'city:CNSNZ');
     assert.equal(d1.origin.name_zh, '深圳');
     assert.equal(d1.destination.id, 'NLAMS');
     assert.equal(d1.destination.name_zh, '阿姆斯特丹');
     assert.ok(!d1.routes.some((r) => r.mode === 'sea' && r.destGateway.id === 'DEDUI'));
     assert.ok(d1.routes.length >= 3);
 
-    // Querying via Chinese names OR legacy IDs hits same canonical cache entry
+    // Querying via Chinese names, legacy IDs, or reference IDs (<kind>:<code>) hits same canonical cache entry
     const r2 = await fetch(`${baseUrl}/v1/routes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -149,8 +151,19 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const d2 = await r2.json();
     assert.equal(d2.meta.cache.hit, true);
     assert.equal(d2.meta.cache.layer, 'memory');
-    assert.equal(d2.origin.id, 'CNSZX');
+    assert.equal(d2.origin.id, 'CNSNZ');
     assert.equal(d2.destination.id, 'NLAMS');
+
+    const r3 = await fetch(`${baseUrl}/v1/routes`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ from: 'city:CNSNZ', to: 'city:NLAMS', maxRoutes: 6 }),
+    });
+    assert.equal(r3.status, 200);
+    const d3 = await r3.json();
+    assert.equal(d3.meta.cache.hit, true);
+    assert.equal(d3.origin.id, 'CNSNZ');
+    assert.equal(d3.destination.id, 'NLAMS');
 
     const airportRes = await fetch(`${baseUrl}/v1/routes?${new URLSearchParams({ from: '浦东机场', to: '阿姆斯特丹', modes: 'air' })}`);
     assert.equal(airportRes.status, 200);
@@ -162,23 +175,33 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.equal(portRoute.origin.id, 'CNSHK');
     assert.ok(portRoute.routes.some((route) => route.originGateway.id === 'CNSHK'));
 
-    // 5. POST /v1/routes/compare
+    // 5. POST /v1/routes/compare (supports refId in avoid and shares cache with short ID)
     const cmpRes = await fetch(`${baseUrl}/v1/routes/compare`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ from: 'CNSZX', to: 'NLAMS', avoid: ['CP_SUEZ'] }),
+      body: JSON.stringify({ from: 'CNSNZ', to: 'NLAMS', avoid: ['CP_SUEZ'] }),
     });
     assert.equal(cmpRes.status, 200);
     const cmp = await cmpRes.json();
     assert.equal(cmp.impactSummary.seaDetoured, true);
     assert.ok(cmp.alternatives.some((r) => r.chokepoints.some((c) => c.id === 'CP_CAPE')));
 
+    const cmpRefRes = await fetch(`${baseUrl}/v1/routes/compare`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ from: 'city:CNSNZ', to: 'city:NLAMS', avoid: ['chokepoint:suez-canal'] }),
+    });
+    assert.equal(cmpRefRes.status, 200);
+    const cmpRef = await cmpRefRes.json();
+    assert.equal(cmpRef.meta.cache.hit, true);
+    assert.deepEqual(cmpRef.avoid, ['CP_SUEZ']);
+
     // 6. POST /v1/precompute
     const preRes = await fetch(`${baseUrl}/v1/precompute`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        pairs: [{ from: 'CNSZX', to: 'GBLON' }],
+        pairs: [{ from: 'CNSNZ', to: 'GBLON' }],
         avoidScenarios: [[], ['CP_SUEZ']],
       }),
     });

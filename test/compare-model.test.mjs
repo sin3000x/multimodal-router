@@ -32,7 +32,7 @@ test('format helpers normalize -0 and format units consistently', () => {
 
 test('buildCompareModel handles CNSZX -> NLAMS avoiding CP_SUEZ', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'NLAMS',
     avoid: ['CP_SUEZ'],
     maxRoutes: 8,
@@ -85,7 +85,7 @@ test('buildCompareModel handles CNSZX -> NLAMS avoiding CP_SUEZ', () => {
 
 test('buildCompareModel handles CNSZX -> QADOH avoiding CP_HORMUZ (sea cutoff)', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'QADOH',
     avoid: ['CP_HORMUZ'],
     maxRoutes: 8,
@@ -105,7 +105,7 @@ test('buildCompareModel handles CNSZX -> QADOH avoiding CP_HORMUZ (sea cutoff)',
 
 test('buildCompareModel handles CNSZX -> NLAMS avoiding AS_RUSSIA (air detour)', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'NLAMS',
     avoid: ['AS_RUSSIA'],
     maxRoutes: 8,
@@ -119,7 +119,7 @@ test('buildCompareModel handles CNSZX -> NLAMS avoiding AS_RUSSIA (air detour)',
 
 test('buildCompareModel handles CNSZX -> MXMEX avoiding CP_PANAMA (partial sea impact)', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'MXMEX',
     avoid: ['CP_PANAMA'],
     maxRoutes: 8,
@@ -135,7 +135,7 @@ test('buildCompareModel handles CNSZX -> MXMEX avoiding CP_PANAMA (partial sea i
 
 test('buildCompareModel handles CNSZX -> AEDXB avoiding CP_HORMUZ as sea detour (Jebel Ali -> Khor Fakkan)', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'AEDXB',
     avoid: ['CP_HORMUZ'],
     maxRoutes: 8,
@@ -152,7 +152,7 @@ test('buildCompareModel handles CNSZX -> AEDXB avoiding CP_HORMUZ as sea detour 
 
 test('buildCompareModel handles empty avoid list as no-avoid', () => {
   const raw = router.compareDisruption({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'NLAMS',
     avoid: [],
     maxRoutes: 8,

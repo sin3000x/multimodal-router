@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRouter } from '../src/engine/router.mjs';
 import { createRouteCache } from '../src/cache/route-cache.mjs';
+import { buildCohortPairsFromRef, loadSupplyRef } from '../src/lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const COMPILED_DIR = join(ROOT_DIR, 'data', 'compiled');
@@ -36,10 +37,15 @@ async function atomicWriteJson(targetPath, data) {
 
 async function main() {
   const startedAt = Date.now();
-  const [graph, cohort] = await Promise.all([
+  const [graph, scenariosCfg, supplyRef] = await Promise.all([
     readFile(join(COMPILED_DIR, 'graph.json'), 'utf8').then(JSON.parse),
-    readFile(join(CURATED_DIR, 'cohort-od.json'), 'utf8').then(JSON.parse),
+    readFile(join(CURATED_DIR, 'precompute-scenarios.json'), 'utf8').then(JSON.parse),
+    loadSupplyRef(ROOT_DIR),
   ]);
+  const cohort = {
+    scenarios: scenariosCfg.scenarios ?? [],
+    pairs: buildCohortPairsFromRef(supplyRef.sites, supplyRef.lanes, supplyRef.anchors),
+  };
 
   const router = createRouter(graph);
   const cache = createRouteCache({

@@ -19,13 +19,24 @@ test('Node IDs reuse ISO-3166-1, IATA, and UN/LOCODE standard codes without synt
   const badIds = graph.nodes.filter((n) => badPrefixes.test(n.id)).map((n) => n.id);
   assert.deepEqual(badIds, []);
 
-  assert.equal(router.resolveNode('CNSZX')?.id, 'CNSZX');
+  assert.equal(router.resolveNode('CNSNZ')?.id, 'CNSNZ');
   assert.equal(router.resolveNode('NLRTM')?.id, 'NLRTM');
   assert.equal(router.resolveNode('SZX')?.id, 'SZX');
   assert.equal(router.resolveNode('CN')?.id, 'CN');
 
+  // Reference IDs (<kind>:<code>) resolve cleanly to canonical engine IDs
+  assert.equal(router.resolveNode('city:CNSNZ')?.id, 'CNSNZ');
+  assert.equal(router.resolveNode('port:CNYTN')?.id, 'CNYTN');
+  assert.equal(router.resolveNode('airport:SZX')?.id, 'SZX');
+  assert.equal(router.resolveNode('country:CN')?.id, 'CN');
+  assert.equal(router.resolveNode('chokepoint:strait-of-hormuz')?.id, 'CP_HORMUZ');
+  assert.equal(router.resolveNode('airspace:russia')?.id, 'AS_RUSSIA');
+
   // Legacy IDs resolve cleanly to canonical standard IDs
-  assert.equal(router.resolveNode('CITY_SZ')?.id, 'CNSZX');
+  assert.equal(router.resolveNode('CNSZX')?.id, 'CNSNZ');
+  assert.equal(router.resolveNode('CNCAN')?.id, 'CNGGZ');
+  assert.equal(router.resolveNode('IDBTH')?.id, 'IDBTM');
+  assert.equal(router.resolveNode('CITY_SZ')?.id, 'CNSNZ');
   assert.equal(router.resolveNode('PORT_YANTIAN')?.id, 'CNYTN');
   assert.equal(router.resolveNode('AP_SZX')?.id, 'SZX');
   assert.equal(router.resolveNode('RAIL_DUISBURG')?.id, 'DEDUI');
@@ -37,15 +48,16 @@ test('Node IDs reuse ISO-3166-1, IATA, and UN/LOCODE standard codes without synt
   assert.equal(router.resolveNode('CNALA')?.name_zh, '阿拉山口');
 });
 
-test('CNSZX -> NLAMS returns Suez sea, Cape sea detour, air, and China-Europe rail', () => {
+test('CNSNZ -> NLAMS returns Suez sea, Cape sea detour, air, and China-Europe rail', () => {
   const res = router.findRoutes({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'NLAMS',
     maxRoutes: 12,
     includeGeometry: true,
   });
 
-  assert.equal(res.origin.id, 'CNSZX');
+  assert.equal(res.origin.id, 'CNSNZ');
+  assert.equal(res.origin.refId, 'city:CNSNZ');
   assert.equal(res.destination.id, 'NLAMS');
 
   const seaRoutes = res.routes.filter((r) => r.mode === 'sea');
@@ -79,7 +91,7 @@ test('CNSZX -> NLAMS returns Suez sea, Cape sea detour, air, and China-Europe ra
   assert.ok(seaRoutes[0].waypoints.some((w) => w.role === 'chokepoint' && w.id === 'CP_SUEZ'));
 });
 
-test('CNSZX -> AEDXB with avoid CP_HORMUZ uses Jebel Ali as baseline and bypasses via east-coast port', () => {
+test('CNSNZ -> AEDXB with avoid CP_HORMUZ uses Jebel Ali as baseline and bypasses via east-coast port', () => {
   const cmp = router.compareDisruption({
     from: '深圳',
     to: '迪拜',
@@ -87,7 +99,7 @@ test('CNSZX -> AEDXB with avoid CP_HORMUZ uses Jebel Ali as baseline and bypasse
     maxRoutes: 10,
   });
 
-  assert.equal(cmp.origin.id, 'CNSZX');
+  assert.equal(cmp.origin.id, 'CNSNZ');
   assert.equal(cmp.destination.id, 'AEDXB');
 
   const baseSea = cmp.baseline.filter((r) => r.mode === 'sea');
@@ -171,7 +183,7 @@ test('Node avoidance flags affected baselines and reroutes gateways and land cro
     { mode: 'rail', to: 'NLAMS', id: 'CNALA' },
     { mode: 'road', to: 'HKHKG', id: 'BORDER_SZ_HK' },
   ];
-  const from = 'CNSZX';
+  const from = 'CNSNZ';
   for (const { mode, to, id } of cases) {
     const result = router.compareDisruption({ from, to, modes: [mode], avoid: [from, to, id] });
     assert.deepEqual(result.avoid, [id]);
@@ -263,8 +275,8 @@ test('selectGatewayPorts excludes ports separated by open sea (e.g. IRKIH -> AED
   const dohSea = router.findRoutes({ from: 'CNSZX', to: 'QADOH', modes: ['sea'], maxRoutes: 8 }).routes;
   assert.ok(!dohSea.some((r) => r.destGateway.id === 'SADMM'), 'should not route Doha via Dammam across Gulf waters');
 
-  const mctSea = router.findRoutes({ from: 'CNSZX', to: 'OMMCT', modes: ['sea'], maxRoutes: 8, includeGeometry: true }).routes;
-  assert.equal(mctSea[0].destGateway.id, 'OMMCT');
+  const mctSea = router.findRoutes({ from: 'CNSNZ', to: 'OMMCT', modes: ['sea'], maxRoutes: 8, includeGeometry: true }).routes;
+  assert.equal(mctSea[0].destGateway.id, 'OMSTQ');
   const sohViaMct = mctSea.find((r) => r.destGateway.id === 'OMSOH');
   if (sohViaMct) {
     const dray = sohViaMct.legs[sohViaMct.legs.length - 1];
@@ -281,7 +293,7 @@ test('selectGatewayPorts excludes ports separated by open sea (e.g. IRKIH -> AED
   assert.equal(crossesOpenSea(pt('OMSOH'), pt('OMMCT')), true);
   assert.equal(crossesOpenSea(pt('AEKLF'), pt('AEDXB')), false);
   assert.equal(crossesOpenSea(pt('AEJEA'), pt('AEDXB')), false);
-  assert.equal(crossesOpenSea(pt('HKHKG'), pt('CNSZX')), false);
+  assert.equal(crossesOpenSea(pt('HKHKG'), pt('CNSNZ')), false);
 
   for (const [from, to] of [
     ['AEDXB', 'IRKIH'],
@@ -417,4 +429,24 @@ test('Real airnet prevents fake intercontinental non-stops, avoids Ukraine by de
   // SZX -> ORD includes ANC refueling tech-stop
   const ordAir = router.findRoutes({ from: 'SZX', to: 'ORD', modes: ['air'], maxRoutes: 6 }).routes;
   assert.ok(ordAir.some((r) => r.viaHub?.id === 'ANC'), 'SZX -> ORD should include Anchorage tech-stop');
+});
+
+test('Reference IDs (<kind>:<code>) normalize cleanly in from/to and avoid', () => {
+  assert.deepEqual(
+    router.resolveAvoid(['chokepoint:strait-of-hormuz', 'airspace:russia', 'CP_HORMUZ']),
+    ['CP_HORMUZ', 'AS_RUSSIA']
+  );
+
+  const res = router.findRoutes({
+    from: 'city:CNSNZ',
+    to: 'city:AEDXB',
+    modes: ['sea'],
+    avoid: ['chokepoint:strait-of-hormuz'],
+    maxRoutes: 6,
+  });
+  assert.equal(res.origin.id, 'CNSNZ');
+  assert.equal(res.destination.id, 'AEDXB');
+  assert.deepEqual(res.avoid, ['CP_HORMUZ']);
+  assert.ok(res.routes.length >= 1);
+  assert.ok(res.routes.every((r) => !r.chokepoints.some((c) => c.id === 'CP_HORMUZ')));
 });

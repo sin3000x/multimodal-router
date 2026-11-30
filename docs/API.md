@@ -30,9 +30,9 @@
 
 ### 2. 节点编码规范与解析优先级
 
-- **标准编码**：城市与港口复用 5 位 `UN/LOCODE`（如 `CNSZX`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）。
-- **解析顺序**：精确 `id` → 历史旧 ID（`legacyIds`，如 `CITY_SZ` → `CNSZX`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。
-- **等价归一化**：不同别名（如 `"深圳"`、`"CITY_SZ"`、`"CNSZX"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。
+- **标准编码**：城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容 `supply-network-reference` 的 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。
+- **解析顺序**：精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。
+- **等价归一化**：不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。
 
 ### 3. 节点避让、咽喉耦合与空域绕行规则
 
@@ -76,7 +76,7 @@
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSZX、PVG），也支持中英文别名、旧 ID（如 CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
+| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。起终点仍为必经点；GET 请求可用英文逗号分隔。 |
@@ -87,7 +87,7 @@
 
 ```json
 {
-  "from": "CNSZX",
+  "from": "CNSNZ",
   "to": "NLAMS",
   "modes": [
     "sea",
@@ -103,7 +103,7 @@
 
 ```bash
 curl -X POST 'http://127.0.0.1:4180/v1/routes' -H 'Content-Type: application/json' --data-raw '{
-  "from": "CNSZX",
+  "from": "CNSNZ",
   "to": "NLAMS",
   "modes": [
     "sea",
@@ -117,7 +117,7 @@ curl -X POST 'http://127.0.0.1:4180/v1/routes' -H 'Content-Type: application/jso
 }'
 
 # GET 等价调用
-curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail%2Croad&maxRoutes=8&includeGeometry=false'
+curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail%2Croad&maxRoutes=8&includeGeometry=false'
 ```
 
 **响应字段**
@@ -138,9 +138,10 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail
 {
   "graphVersion": "9f3c...",
   "origin": {
-    "id": "CNSZX",
+    "id": "CNSNZ",
+    "refId": "city:CNSNZ",
     "type": "city",
-    "code": "CNSZX",
+    "code": "CNSNZ",
     "codeStandard": "UN/LOCODE",
     "name_zh": "深圳",
     "name_en": "Shenzhen",
@@ -168,7 +169,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail
   },
   "routes": [
     {
-      "routeId": "CNSZX>NLAMS|sea|1",
+      "routeId": "CNSNZ>NLAMS|sea|1",
       "mode": "sea",
       "modeLabel": "海运",
       "likelihood": "primary",
@@ -217,7 +218,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSZX、PVG），也支持中英文别名、旧 ID（如 CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
+| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算，起终点仍为必经点。 |
@@ -228,7 +229,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail
 
 ```json
 {
-  "from": "CNSZX",
+  "from": "CNSNZ",
   "to": "NLAMS",
   "modes": [
     "sea",
@@ -246,7 +247,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail
 
 ```bash
 curl -X POST 'http://127.0.0.1:4180/v1/routes/compare' -H 'Content-Type: application/json' --data-raw '{
-  "from": "CNSZX",
+  "from": "CNSNZ",
   "to": "NLAMS",
   "modes": [
     "sea",
@@ -262,7 +263,7 @@ curl -X POST 'http://127.0.0.1:4180/v1/routes/compare' -H 'Content-Type: applica
 }'
 
 # GET 等价调用
-curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cair%2Crail%2Croad&avoid=CP_SUEZ&maxRoutes=8&includeGeometry=false'
+curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail%2Croad&avoid=CP_SUEZ&maxRoutes=8&includeGeometry=false'
 ```
 
 **响应字段**
@@ -289,7 +290,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cai
   ],
   "baseline": [
     {
-      "routeId": "CNSZX>NLAMS|sea|1",
+      "routeId": "CNSNZ>NLAMS|sea|1",
       "mode": "sea",
       "metrics": {
         "distanceKm": 18520.4,
@@ -300,13 +301,13 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cai
   ],
   "affected": [
     {
-      "routeId": "CNSZX>NLAMS|sea|1",
+      "routeId": "CNSNZ>NLAMS|sea|1",
       "mode": "sea"
     }
   ],
   "alternatives": [
     {
-      "routeId": "CNSZX>NLAMS|sea|1",
+      "routeId": "CNSNZ>NLAMS|sea|1",
       "mode": "sea",
       "deltaDays": 7.4,
       "costMultiplier": 1.24
@@ -314,7 +315,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cai
   ],
   "landSubstitutions": [
     {
-      "routeId": "CNSZX>NLAMS|rail|2",
+      "routeId": "CNSNZ>NLAMS|rail|2",
       "mode": "rail",
       "deltaDays": -11.2,
       "costMultiplier": 2.35
@@ -361,7 +362,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cai
 {
   "pairs": [
     {
-      "from": "CNSZX",
+      "from": "CNSNZ",
       "to": "NLAMS"
     }
   ],
@@ -386,7 +387,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSZX&to=NLAMS&modes=sea%2Cai
 curl -X POST 'http://127.0.0.1:4180/v1/precompute' -H 'Content-Type: application/json' --data-raw '{
   "pairs": [
     {
-      "from": "CNSZX",
+      "from": "CNSNZ",
       "to": "NLAMS"
     }
   ],
@@ -447,7 +448,7 @@ curl -X POST 'http://127.0.0.1:4180/v1/precompute' -H 'Content-Type: application
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `q` | `string` | 可选 | `""` | 搜索关键词（如 深圳、Rotterdam、CNSZX、PVG）。留空则返回精选节点。 |
+| `q` | `string` | 可选 | `""` | 搜索关键词（如 深圳、Rotterdam、CNSNZ、PVG）。留空则返回精选节点。 |
 | `type` | `string` | 可选 | `""` | 节点类型过滤：city、port、airport、rail_hub、rail_border、chokepoint、airspace、sea_area。 |
 | `endpoint` | `string` | 可选 | `""` | 传 "1" 时仅返回适合作为起终点的节点（过滤咽喉/空域并启用港群匹配）。 |
 | `limit` | `number` | 可选 | `20` | 返回条数上限，范围 1–100。 |
@@ -472,12 +473,13 @@ curl 'http://127.0.0.1:4180/v1/nodes?q=%E6%B7%B1%E5%9C%B3&endpoint=1&limit=10'
   "graphVersion": "9f3c...",
   "nodes": [
     {
-      "id": "CNSZX",
+      "id": "CNSNZ",
+      "refId": "city:CNSNZ",
       "type": "city",
       "functions": [
         "city"
       ],
-      "code": "CNSZX",
+      "code": "CNSNZ",
       "codeStandard": "UN/LOCODE",
       "name_zh": "深圳",
       "name_en": "Shenzhen",
@@ -701,15 +703,15 @@ curl 'http://127.0.0.1:4180/v1/snapshots/risk-radar'
 {
   "nodes": [
     {
-      "id": "CNSZX",
+      "id": "CNSNZ",
       "name_zh": "深圳",
       "type": "city"
     }
   ],
   "lanes": [
     {
-      "lane_id": "CNSZX-NLAMS",
-      "origin": "CNSZX",
+      "lane_id": "CNSNZ-NLAMS",
+      "origin": "CNSNZ",
       "destination": "NLAMS",
       "modes": {}
     }

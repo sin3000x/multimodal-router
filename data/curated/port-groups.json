@@ -1,15 +1,15 @@
 {
-  "CNSZX": {
+  "CNSNZ": {
     "aliases": ["深圳港", "Shenzhen Port"],
     "ports": ["CNYTN", "CNSHK", "CNCWN", "CNMWN", "CNDCB"]
   },
-  "CNCAN": {
+  "CNGGZ": {
     "aliases": ["广州港", "Port of Guangzhou"],
     "ports": ["CNNSA", "CNHUA"]
   },
-  "CNSHA": {
-    "aliases": ["Port of Shanghai"],
-    "ports": ["CNYAN"]
+  "CNSGH": {
+    "aliases": ["上海港", "Port of Shanghai"],
+    "ports": ["CNSHA", "CNYAN"]
   },
   "CNNGB": {
     "aliases": ["Port of Ningbo-Zhoushan"],
@@ -31,7 +31,7 @@
     "aliases": ["雅加达港", "Port of Jakarta"],
     "ports": ["IDTPP"]
   },
-  "IDBTH": {
+  "IDBTM": {
     "aliases": ["巴淡", "巴淡港", "Batam Port"],
     "ports": ["IDBUR", "IDKAB", "IDSKP"]
   }

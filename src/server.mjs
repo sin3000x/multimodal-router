@@ -4,6 +4,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRouter } from './engine/router.mjs';
 import { createRouteCache } from './cache/route-cache.mjs';
+import { buildCohortPairsFromRef, loadSupplyRef } from './lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -87,7 +88,7 @@ export async function createRouterService({
   graphPath = join(ROOT_DIR, 'data', 'compiled', 'graph.json'),
   manifestPath = join(ROOT_DIR, 'data', 'compiled', 'manifest.json'),
   precomputedPath = join(ROOT_DIR, 'data', 'compiled', 'precomputed.json'),
-  cohortPath = join(ROOT_DIR, 'data', 'curated', 'cohort-od.json'),
+  cohortPath = null,
   dbPath = join(ROOT_DIR, 'var', 'route-cache.sqlite'),
   maxMemoryEntries = 2000,
 } = {}) {
@@ -95,7 +96,11 @@ export async function createRouterService({
     readFile(graphPath, 'utf8').then(JSON.parse),
     readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null),
     readFile(precomputedPath, 'utf8').then(JSON.parse).catch(() => null),
-    readFile(cohortPath, 'utf8').then(JSON.parse).catch(() => ({ pairs: [], scenarios: [] })),
+    cohortPath
+      ? readFile(cohortPath, 'utf8').then(JSON.parse).catch(() => ({ pairs: [], scenarios: [] }))
+      : loadSupplyRef(ROOT_DIR)
+          .then((ref) => ({ pairs: buildCohortPairsFromRef(ref.sites, ref.lanes, ref.anchors), scenarios: [] }))
+          .catch(() => ({ pairs: [], scenarios: [] })),
   ]);
 
   const router = createRouter(graph);
@@ -127,7 +132,7 @@ export async function createRouterService({
       throw Object.assign(new Error(`Unknown destination node: ${to}`), { statusCode: 400 });
     }
     const modes = parseList(raw.modes, ['sea', 'air', 'rail', 'road']);
-    const avoid = parseList(raw.avoid, []);
+    const avoid = router.resolveAvoid(parseList(raw.avoid, []));
     const maxRoutes = Math.max(1, Math.min(24, Number(raw.maxRoutes ?? 8) || 8));
     const includeGeometry = parseBool(raw.includeGeometry, false);
     return {
@@ -192,6 +197,8 @@ export async function createRouterService({
           .map((node) => {
             const item = {
               id: node.id,
+              ...(node.refId ? { refId: node.refId } : {}),
+              ...(node.refIds?.length > 1 ? { refIds: node.refIds } : {}),
               code: node.code,
               type: node.type,
               functions: node.functions,
@@ -265,6 +272,7 @@ export async function createRouterService({
         const index = precomputed?.chokepointIndex ?? {};
         const items = router.chokepoints.map((cp) => ({
           id: cp.id,
+          ...(cp.refId ? { refId: cp.refId } : {}),
           type: cp.type,
           name_zh: cp.name_zh,
           name_en: cp.name_en,

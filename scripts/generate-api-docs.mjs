@@ -26,7 +26,7 @@ export function renderApiMarkdown() {
   const lines = [];
   const sampleState = {
     route: {
-      from: 'CNSZX',
+      from: 'CNSNZ',
       to: 'NLAMS',
       modes: ['sea', 'air', 'rail', 'road'],
       avoid: ['CP_SUEZ'],

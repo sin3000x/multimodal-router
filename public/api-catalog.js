@@ -100,7 +100,7 @@ export function initApiCatalog({ fetchJson, getRoutePayload, nodeGroups, groupLa
 
   const state = {
     route: {
-      from: 'CNSZX',
+      from: 'CNSNZ',
       to: 'NLAMS',
       modes: ['sea', 'air', 'rail', 'road'],
       avoid: [],
@@ -534,7 +534,7 @@ export function initApiCatalog({ fetchJson, getRoutePayload, nodeGroups, groupLa
     const pagePayload = getRoutePayload();
     state.route = {
       ...pagePayload,
-      from: pagePayload.from || 'CNSZX',
+      from: pagePayload.from || 'CNSNZ',
       to: pagePayload.to || 'NLAMS',
       avoid: Array.isArray(pagePayload.avoid) ? pagePayload.avoid : [],
     };

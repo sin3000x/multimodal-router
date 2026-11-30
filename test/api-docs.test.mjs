@@ -62,7 +62,7 @@ test('buildRequestSpec generates valid POST/GET specs and shell-safe cURL comman
   const byId = new Map(API_ENDPOINTS.map((ep) => [ep.id, ep]));
   const state = {
     route: {
-      from: 'CNSZX',
+      from: 'CNSNZ',
       to: 'NLAMS',
       modes: ['sea', 'air'],
       avoid: ['CP_SUEZ'],
@@ -87,7 +87,7 @@ test('buildRequestSpec generates valid POST/GET specs and shell-safe cURL comman
   assert.equal(getRoutes.method, 'GET');
   assert.equal(getRoutes.bodyText, '');
   const getUrl = new URL(getRoutes.url);
-  assert.equal(getUrl.searchParams.get('from'), 'CNSZX');
+  assert.equal(getUrl.searchParams.get('from'), 'CNSNZ');
   assert.equal(getUrl.searchParams.get('modes'), 'sea,air');
   assert.equal(getUrl.searchParams.get('avoid'), 'CP_SUEZ');
   assert.equal(getUrl.searchParams.get('maxRoutes'), '6');
@@ -98,7 +98,7 @@ test('buildRequestSpec generates valid POST/GET specs and shell-safe cURL comman
 
   const precomputeSpec = buildRequestSpec(byId.get('precompute'), state, 'http://localhost:4180');
   assert.deepEqual(JSON.parse(precomputeSpec.bodyText), {
-    pairs: [{ from: 'CNSZX', to: 'NLAMS' }],
+    pairs: [{ from: 'CNSNZ', to: 'NLAMS' }],
     avoidScenarios: [[], ['CP_SUEZ']],
     modes: ['sea', 'air'],
     maxRoutes: 6,

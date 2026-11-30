@@ -12,7 +12,7 @@ const ROUTE_COMMON_PARAMS = [
     type: 'string | object',
     required: true,
     defaultValue: '—',
-    desc: '起运地节点。优先使用词表标准 ID（如 CNSZX、PVG），也支持中英文别名、旧 ID（如 CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。',
+    desc: '起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。',
   },
   {
     name: 'to',
@@ -73,14 +73,14 @@ export const API_ENDPOINTS = [
     ],
     responseSample: {
       graphVersion: '9f3c...',
-      origin: { id: 'CNSZX', type: 'city', code: 'CNSZX', codeStandard: 'UN/LOCODE', name_zh: '深圳', name_en: 'Shenzhen', lon: 114.0579, lat: 22.5431 },
+      origin: { id: 'CNSNZ', refId: 'city:CNSNZ', type: 'city', code: 'CNSNZ', codeStandard: 'UN/LOCODE', name_zh: '深圳', name_en: 'Shenzhen', lon: 114.0579, lat: 22.5431 },
       destination: { id: 'NLAMS', type: 'city', code: 'NLAMS', codeStandard: 'UN/LOCODE', name_zh: '阿姆斯特丹', name_en: 'Amsterdam', lon: 4.9041, lat: 52.3676 },
       straightLineKm: 9162.4,
       avoid: [],
       countsByMode: { sea: 2, air: 2, rail: 2, road: 0, local: 0 },
       routes: [
         {
-          routeId: 'CNSZX>NLAMS|sea|1',
+          routeId: 'CNSNZ>NLAMS|sea|1',
           mode: 'sea',
           modeLabel: '海运',
           likelihood: 'primary',
@@ -127,10 +127,10 @@ export const API_ENDPOINTS = [
     responseSample: {
       graphVersion: '9f3c...',
       avoid: ['CP_SUEZ'],
-      baseline: [{ routeId: 'CNSZX>NLAMS|sea|1', mode: 'sea', metrics: { distanceKm: 18520.4, transitDays: 31.2, costIndex: 1.0 } }],
-      affected: [{ routeId: 'CNSZX>NLAMS|sea|1', mode: 'sea' }],
-      alternatives: [{ routeId: 'CNSZX>NLAMS|sea|1', mode: 'sea', deltaDays: 7.4, costMultiplier: 1.24 }],
-      landSubstitutions: [{ routeId: 'CNSZX>NLAMS|rail|2', mode: 'rail', deltaDays: -11.2, costMultiplier: 2.35 }],
+      baseline: [{ routeId: 'CNSNZ>NLAMS|sea|1', mode: 'sea', metrics: { distanceKm: 18520.4, transitDays: 31.2, costIndex: 1.0 } }],
+      affected: [{ routeId: 'CNSNZ>NLAMS|sea|1', mode: 'sea' }],
+      alternatives: [{ routeId: 'CNSNZ>NLAMS|sea|1', mode: 'sea', deltaDays: 7.4, costMultiplier: 1.24 }],
+      landSubstitutions: [{ routeId: 'CNSNZ>NLAMS|rail|2', mode: 'rail', deltaDays: -11.2, costMultiplier: 2.35 }],
       impactSummary: {
         affectedBaselineRoutes: 1,
         totalBaselineRoutes: 6,
@@ -214,7 +214,7 @@ export const API_ENDPOINTS = [
     summary: '按中英文名称、UN/LOCODE、IATA 三字码、别名或港群前缀检索可路由节点。',
     note: '传入 endpoint=1 时会自动排除咽喉/空域等通道节点，并优先返回起终点友好的中文展示名。',
     params: [
-      { name: 'q', type: 'string', required: false, defaultValue: '""', desc: '搜索关键词（如 深圳、Rotterdam、CNSZX、PVG）。留空则返回精选节点。' },
+      { name: 'q', type: 'string', required: false, defaultValue: '""', desc: '搜索关键词（如 深圳、Rotterdam、CNSNZ、PVG）。留空则返回精选节点。' },
       { name: 'type', type: 'string', required: false, defaultValue: '""', desc: '节点类型过滤：city、port、airport、rail_hub、rail_border、chokepoint、airspace、sea_area。' },
       { name: 'endpoint', type: 'string', required: false, defaultValue: '""', desc: '传 "1" 时仅返回适合作为起终点的节点（过滤咽喉/空域并启用港群匹配）。' },
       { name: 'limit', type: 'number', required: false, defaultValue: '20', desc: '返回条数上限，范围 1–100。' },
@@ -227,10 +227,11 @@ export const API_ENDPOINTS = [
       graphVersion: '9f3c...',
       nodes: [
         {
-          id: 'CNSZX',
+          id: 'CNSNZ',
+          refId: 'city:CNSNZ',
           type: 'city',
           functions: ['city'],
-          code: 'CNSZX',
+          code: 'CNSNZ',
           codeStandard: 'UN/LOCODE',
           name_zh: '深圳',
           name_en: 'Shenzhen',
@@ -358,8 +359,8 @@ export const API_ENDPOINTS = [
       { name: 'meta', type: 'object', desc: '快照生成时间、图谱版本与统计元数据。' },
     ],
     responseSample: {
-      nodes: [{ id: 'CNSZX', name_zh: '深圳', type: 'city' }],
-      lanes: [{ lane_id: 'CNSZX-NLAMS', origin: 'CNSZX', destination: 'NLAMS', modes: {} }],
+      nodes: [{ id: 'CNSNZ', name_zh: '深圳', type: 'city' }],
+      lanes: [{ lane_id: 'CNSNZ-NLAMS', origin: 'CNSNZ', destination: 'NLAMS', modes: {} }],
       meta: { graphVersion: '9f3c...', laneCount: 87 },
     },
   },
@@ -418,9 +419,9 @@ export const API_CONVENTIONS = [
     id: 'node-resolution',
     title: '节点编码规范与解析优先级',
     items: [
-      { label: '标准编码', text: '城市与港口复用 5 位 `UN/LOCODE`（如 `CNSZX`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）。' },
-      { label: '解析顺序', text: '精确 `id` → 历史旧 ID（`legacyIds`，如 `CITY_SZ` → `CNSZX`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。' },
-      { label: '等价归一化', text: '不同别名（如 `"深圳"`、`"CITY_SZ"`、`"CNSZX"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。' },
+      { label: '标准编码', text: '城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容 `supply-network-reference` 的 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。' },
+      { label: '解析顺序', text: '精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。' },
+      { label: '等价归一化', text: '不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。' },
     ],
   },
   {
@@ -458,7 +459,7 @@ export const API_STATUS_CODES = [
 export function buildRequestSpec(endpoint, state = {}, origin = 'http://127.0.0.1:4180', methodOverride = null) {
   const method = endpoint.methods.includes(methodOverride) ? methodOverride : endpoint.method;
   const route = state.route ?? {};
-  const from = route.from || 'CNSZX';
+  const from = route.from || 'CNSNZ';
   const to = route.to || 'NLAMS';
   const modes = Array.isArray(route.modes) && route.modes.length ? route.modes : ['sea', 'air', 'rail', 'road'];
   const avoid = Array.isArray(route.avoid) ? route.avoid : [];

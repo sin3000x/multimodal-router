@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decimateCoords, haversineKm, normalizeLon } from '../src/engine/geo.mjs';
 import { crossesOpenSea } from '../src/engine/land-mask.mjs';
+import { anchorToShortId, loadSupplyRef } from '../src/lib/supply-ref.mjs';
 import endpointNamesZh from '../data/curated/endpoint-names-zh.json' with { type: 'json' };
 import publicNodeNamesZh from '../data/curated/public-node-names-zh.json' with { type: 'json' };
 
@@ -50,11 +51,11 @@ const TIER1_SEA_HUB_CODES = new Set([
 
 const TIER2_SEA_HUB_CODES = new Set([
   'CNCWN', 'CNMWN', 'CNDCB', 'CNTGU', 'CNHUA', 'AEKHL', 'AEKLF', 'AEFJR',
-  'OMSOH', 'OMSLL', 'OMDQM', 'QAHMD', 'KWSAA', 'KWSWK', 'BHBAH', 'SAKAC',
-  'SAYNB', 'SAJUB', 'JOAQJ', 'EGSUE', 'EGSOK', 'EGALY', 'ILHFA', 'ILASH',
-  'LBBEY', 'SDPZU', 'KEMBA', 'TZDAR', 'ZACPT', 'NAWVB', 'MACAS', 'GBSOU',
-  'SIKOP', 'ITGIT', 'TRIST', 'TRMER', 'RUVYP', 'RULED', 'RUNVS', 'MXVER',
-  'COBUN', 'CLVAP', 'PECHY',
+  'AEMKH', 'OMSOH', 'OMSLL', 'OMDQM', 'OMSTQ', 'QAHMD', 'KWSAA', 'KWSWK', 'BHBAH',
+  'SAKAC', 'SAYNB', 'SAJUB', 'JOAQJ', 'EGSUE', 'EGSUZ', 'EGSOK', 'EGALY', 'EGDAM',
+  'ILHFA', 'ILASH', 'LBBEY', 'SDPZU', 'KEMBA', 'TZDAR', 'ZACPT', 'ZAZBA', 'ZAPLZ',
+  'NAWVB', 'MACAS', 'GBSOU', 'SIKOP', 'ITGIT', 'TRIST', 'TRAMR', 'TRMER', 'RUVYP',
+  'RULED', 'RUNVS', 'MXVER', 'COBUN', 'CLVAP', 'PECHY',
 ]);
 
 const MAJOR_SEA_HUB_CODES = new Set([...TIER1_SEA_HUB_CODES, ...TIER2_SEA_HUB_CODES]);
@@ -66,81 +67,42 @@ function computePortTier(code, isCuratedPort) {
   return 3;
 }
 
-// Official 5-char UN/LOCODE mapping for curated cities
-const CURATED_CITY_UNLOCODE = {
-  CITY_SZ: 'CNSZX',
-  CITY_HK: 'HKHKG',
-  CITY_GZ: 'CNCAN',
-  CITY_DXB: 'AEDXB',
-  CITY_AMS: 'NLAMS',
-  CITY_BUD: 'HUBUD',
-  CITY_IST: 'TRIST',
-  CITY_LON: 'GBLON',
-  CITY_MAD: 'ESMAD',
-  CITY_ROM: 'ITROM',
-  CITY_WAW: 'PLWAW',
-  CITY_JNB: 'ZAJNB',
-  CITY_RUH: 'SARUH',
-  CITY_CAI: 'EGCAI',
-  CITY_KWI: 'KWKWI',
-  CITY_DOH: 'QADOH',
-  CITY_MEX: 'MXMEX',
-  CITY_BOG: 'COBOG',
-  CITY_SCL: 'CLSCL',
-  CITY_LIM: 'PELIM',
-  CITY_SAO: 'BRSAO',
-  CITY_MOW: 'RUMOW',
-  CITY_KUL: 'MYKUL',
-  CITY_MNL: 'PHMNL',
-  CITY_BKK: 'THBKK',
-  CITY_JKT: 'IDJKT',
-  CITY_TYO: 'JPTYO',
-  CITY_BTH: 'IDBTH',
-  CITY_MCT: 'OMMCT',
-  CITY_ADD: 'ETADD',
-  CITY_AMM: 'JOAMM',
-};
-
-// Official 5-char UN/LOCODE mapping for curated ports that omitted `code`
-const CURATED_PORT_UNLOCODE = {
-  PORT_HAMAD: 'QAHMD',
-  PORT_ROTTERDAM: 'NLRTM',
-  PORT_FELIXSTOWE: 'GBFXT',
-  PORT_LONDONGATEWAY: 'GBLGP',
-  PORT_SOUTHAMPTON: 'GBSOU',
-  PORT_VALENCIA: 'ESVLC',
-  PORT_BARCELONA: 'ESBCN',
-  PORT_ALGECIRAS: 'ESALG',
-  PORT_GENOA: 'ITGOA',
-  PORT_CIVITAVECCHIA: 'ITCVV',
-  PORT_GIOIATAURO: 'ITGIT',
-  PORT_KOPER: 'SIKOP',
-  PORT_PIRAEUS: 'GRPIR',
-  PORT_HAMBURG: 'DEHAM',
-  PORT_GDANSK: 'PLGDN',
-  PORT_MANZANILLO: 'MXZLO',
-  PORT_LAZAROCARDENAS: 'MXLZC',
-  PORT_VERACRUZ: 'MXVER',
-  PORT_BUENAVENTURA: 'COBUN',
-  PORT_CARTAGENA: 'COCTG',
-  PORT_SANANTONIO: 'CLSAI',
-  PORT_VALPARAISO: 'CLVAP',
-  PORT_CALLAO: 'PECLL',
-  PORT_CHANCAY: 'PECHY',
-  PORT_SANTOS: 'BRSSZ',
-  PORT_KLANG: 'MYPKG',
-  PORT_TPP: 'MYTPP',
-  PORT_LAEMCHABANG: 'THLCH',
-  PORT_BANGKOK: 'THBKK',
-  PORT_TANJUNGPRIOK: 'IDTPP',
-  PORT_MANILA: 'PHMNL',
-  PORT_BATANGAS: 'PHBTG',
-  PORT_BATAM: 'IDBUR',
-  PORT_SINGAPORE: 'SGSIN',
-  PORT_YOKOHAMA: 'JPYOK',
-  PORT_VOSTOCHNY: 'RUVYP',
-  PORT_STPETERSBURG: 'RULED',
-  PORT_NOVOROSSIYSK: 'RUNVS',
+// Historical IDs preserved in `legacyIds` and `aliases` for backward compatibility
+const LEGACY_ID_MAP = {
+  CNSNZ: ['CNSZX', 'CITY_SZ'],
+  CNGGZ: ['CNCAN', 'CITY_GZ'],
+  IDBTM: ['IDBTH', 'CITY_BTH'],
+  HKHKG: ['CITY_HK'],
+  AEDXB: ['CITY_DXB'],
+  NLAMS: ['CITY_AMS'],
+  HUBUD: ['CITY_BUD'],
+  TRIST: ['CITY_IST'],
+  GBLON: ['CITY_LON'],
+  ESMAD: ['CITY_MAD'],
+  ITROM: ['CITY_ROM'],
+  PLWAW: ['CITY_WAW'],
+  ZAJNB: ['CITY_JNB'],
+  SARUH: ['CITY_RUH'],
+  EGCAI: ['CITY_CAI'],
+  KWKWI: ['CITY_KWI'],
+  QADOH: ['CITY_DOH'],
+  MXMEX: ['CITY_MEX'],
+  COBOG: ['CITY_BOG'],
+  CLSCL: ['CITY_SCL'],
+  PELIM: ['CITY_LIM'],
+  BRSAO: ['CITY_SAO'],
+  RUMOW: ['CITY_MOW'],
+  MYKUL: ['CITY_KUL'],
+  PHMNL: ['CITY_MNL'],
+  THBKK: ['CITY_BKK'],
+  IDJKT: ['CITY_JKT'],
+  JPTYO: ['CITY_TYO'],
+  OMMCT: ['CITY_MCT'],
+  ETADD: ['CITY_ADD'],
+  JOAMM: ['CITY_AMM'],
+  CNYTN: ['PORT_YANTIAN'],
+  SZX: ['AP_SZX'],
+  CN: ['CTY_CN'],
 };
 
 function roundCoord(val) {
@@ -621,31 +583,6 @@ function buildSpatialGrid(vertices, cellDeg = 2) {
   };
 }
 
-function canonicalizeSeedNode(seed) {
-  const legacyId = seed.id;
-  if (seed.type === 'country' && /^[A-Z]{2}$/i.test(seed.country ?? '')) {
-    const code = seed.country.toUpperCase();
-    return { id: code, code, codeStandard: 'ISO-3166-1', legacyId };
-  }
-  if ((seed.type === 'airport' || seed.type === 'hub_airport') && /^[A-Z]{3}$/i.test(seed.code ?? '')) {
-    const code = seed.code.toUpperCase();
-    return { id: code, code, codeStandard: 'IATA', legacyId };
-  }
-  if (seed.type === 'port') {
-    const code = (seed.code || CURATED_PORT_UNLOCODE[legacyId] || '').toUpperCase();
-    if (/^[A-Z0-9]{5}$/.test(code)) {
-      return { id: code, code, codeStandard: 'UN/LOCODE', legacyId };
-    }
-  }
-  if (seed.type === 'city') {
-    const code = (seed.code || CURATED_CITY_UNLOCODE[legacyId] || '').toUpperCase();
-    if (/^[A-Z0-9]{5}$/.test(code)) {
-      return { id: code, code, codeStandard: 'UN/LOCODE', legacyId };
-    }
-  }
-  return { id: legacyId, code: seed.code ?? null, codeStandard: 'custom', legacyId };
-}
-
 function buildAirnet(airlineRoutesRaw, nodesById) {
   const isAirport = (id) => {
     const n = nodesById.get(id);
@@ -773,7 +710,7 @@ function buildFirCatalog(firRaw) {
 }
 
 async function main() {
-  const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, chokepointsCfg, corridorsCfg, seedNodes, firRaw] =
+  const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, chokepointsCfg, corridorsCfg, supplyRef, firRaw] =
     await Promise.all([
       readFile(join(RAW_DIR, 'marnet_searoute.geojson'), 'utf8').then(JSON.parse),
       readFile(join(RAW_DIR, 'ports.geojson'), 'utf8').then(JSON.parse),
@@ -783,7 +720,7 @@ async function main() {
       readFile(join(PUBLIC_DIR, 'countries.geojson'), 'utf8').then(JSON.parse),
       readFile(join(CURATED_DIR, 'chokepoints.json'), 'utf8').then(JSON.parse),
       readFile(join(CURATED_DIR, 'rail-land-corridors.json'), 'utf8').then(JSON.parse),
-      readFile(join(CURATED_DIR, 'seed-nodes.json'), 'utf8').then(JSON.parse),
+      loadSupplyRef(ROOT_DIR),
       readFile(join(RAW_DIR, 'fir_boundaries.geojson'), 'utf8').then(JSON.parse).catch(() => null),
     ]);
 
@@ -820,11 +757,14 @@ async function main() {
   function registerNode(node) {
     const existing = nodesById.get(node.id);
     if (existing) {
-      // Check intentional UN/LOCODE multi-function unification (e.g. city+port, hub+port)
+      // Check intentional UN/LOCODE multi-function unification (e.g. city+port, city+ferry_port/hub)
       const isMultiFunctionUnlocode =
         existing.codeStandard === 'UN/LOCODE' &&
         node.codeStandard === 'UN/LOCODE' &&
-        (existing.type === 'port' || node.type === 'port');
+        (existing.type === 'port' || node.type === 'port' ||
+          ((existing.type === 'city' || node.type === 'city') &&
+            (existing.type === 'ferry_port' || node.type === 'ferry_port' ||
+             existing.type === 'hub' || node.type === 'hub')));
       const isSameType = existing.type === node.type;
       if (!isMultiFunctionUnlocode && !isSameType) {
         throw new Error(
@@ -836,7 +776,16 @@ async function main() {
         ...(existing.functions ?? [existing.type]),
         ...(node.functions ?? [node.type]),
       ]);
-      const preferType = existing.curated ? existing.type : node.curated ? node.type : existing.type;
+      const isRailOverride =
+        existing.type === 'city' && (node.type === 'ferry_port' || node.type === 'hub');
+      const preferType = isRailOverride
+        ? node.type
+        : existing.curated ? existing.type : node.curated ? node.type : existing.type;
+
+      const mergedRefIds = [...new Set([
+        ...(existing.refIds ?? (existing.refId ? [existing.refId] : [])),
+        ...(node.refIds ?? (node.refId ? [node.refId] : [])),
+      ])];
 
       const merged = {
         ...existing,
@@ -844,6 +793,8 @@ async function main() {
         id: existing.id,
         type: preferType,
         functions: [...mergedFunctions],
+        ...(existing.refId || node.refId ? { refId: existing.refId ?? node.refId } : {}),
+        ...(mergedRefIds.length ? { refIds: mergedRefIds } : {}),
         name_zh: existing.curated ? existing.name_zh : (node.name_zh || existing.name_zh),
         name_en: existing.curated ? existing.name_en : (node.name_en || existing.name_en),
         curated: Boolean(existing.curated || node.curated),
@@ -869,8 +820,10 @@ async function main() {
       return;
     }
 
+    const refIds = [...new Set(node.refIds ?? (node.refId ? [node.refId] : []))];
     const created = {
       ...node,
+      ...(refIds.length ? { refId: node.refId ?? refIds[0], refIds } : {}),
       functions: [...new Set(node.functions ?? [node.type])],
       aliases: [...new Set(node.aliases ?? [])],
       legacyIds: [...new Set(node.legacyIds ?? [])],
@@ -884,38 +837,47 @@ async function main() {
     }
   }
 
-  // 1. Seed curated nodes canonicalized to ISO / IATA / UN/LOCODE
-  // Defer non-city/port rail nodes because rail-land-corridors.json defines updated canonical IDs
-  const railCorridorIds = new Set(corridorsCfg.nodes.map((n) => n.id));
-  const railLegacyToCanonical = new Map();
-  for (const rNode of corridorsCfg.nodes) {
-    for (const lid of rNode.legacyIds ?? []) railLegacyToCanonical.set(lid, rNode.id);
-  }
+  // 1. Ingest curated reference anchors (countries, cities, ports, airports) from supply-network-reference
+  const refAnchorById = new Map(supplyRef.anchors.map((a) => [a.id, a]));
+  const INGEST_KINDS = new Set(['country', 'city', 'port', 'airport']);
+  const CODE_STANDARD_BY_KIND = {
+    country: 'ISO-3166-1',
+    city: 'UN/LOCODE',
+    port: 'UN/LOCODE',
+    airport: 'IATA',
+  };
 
-  for (const seed of seedNodes) {
-    if (railLegacyToCanonical.has(seed.id) || railCorridorIds.has(seed.id)) {
-      continue;
-    }
-    const { id, code, codeStandard, legacyId } = canonicalizeSeedNode(seed);
-    const legacyIds = legacyId !== id ? [legacyId] : [];
-    const aliases = [...(seed.aliases ?? []), ...(code ? [code] : []), ...legacyIds];
+  for (const anchor of supplyRef.anchors) {
+    if (!INGEST_KINDS.has(anchor.kind)) continue;
+    const id = anchorToShortId(anchor);
+    if (!id) continue;
+    const hasStandardCode =
+      (anchor.kind === 'country' && anchor.codes?.iso3166_1_alpha2) ||
+      ((anchor.kind === 'city' || anchor.kind === 'port') && anchor.codes?.unlocode) ||
+      (anchor.kind === 'airport' && anchor.codes?.iata);
+    const code = hasStandardCode ? id : null;
+    const codeStandard = hasStandardCode ? CODE_STANDARD_BY_KIND[anchor.kind] : 'custom';
+    const legacyIds = LEGACY_ID_MAP[id] ?? [];
+    const aliases = [...(anchor.aliases ?? []), ...(code ? [code] : []), anchor.id, ...legacyIds];
 
     const node = {
       id,
-      type: seed.type,
-      functions: [seed.type],
+      refId: anchor.id,
+      refIds: [anchor.id],
+      type: anchor.kind,
+      functions: [anchor.kind],
       code,
       codeStandard,
-      name_zh: seed.name_zh,
-      name_en: seed.name_en ?? seed.name_zh ?? id,
-      country: seed.country ?? '',
-      region: seed.region ?? null,
-      lon: normalizeLon(seed.lon),
-      lat: seed.lat,
+      name_zh: anchor.name?.zh,
+      name_en: anchor.name?.en ?? anchor.name?.zh ?? id,
+      country: anchor.country ?? (anchor.kind === 'country' ? id : ''),
+      region: anchor.region ?? null,
+      lon: normalizeLon(anchor.lon),
+      lat: anchor.lat,
       aliases,
       legacyIds,
       curated: true,
-      verified: Boolean(seed.verified),
+      verified: anchor.basis === 'verified',
     };
 
     if (node.type === 'port') {
@@ -931,7 +893,7 @@ async function main() {
       node.portTier = computePortTier(node.code, node.isCuratedPort);
       if (node.verified || MAJOR_SEA_HUB_CODES.has(node.code)) node.isMajor = true;
     }
-    if (node.type === 'airport' || node.type === 'hub_airport') {
+    if (node.type === 'airport') {
       if (node.code && MAJOR_AIR_CARGO_HUBS.has(node.code.toUpperCase())) {
         node.isHub = true;
       }
@@ -940,10 +902,12 @@ async function main() {
     registerNode(node);
   }
 
-  // 2. Canonical chokepoints & airspaces
+  // 2. Canonical chokepoints & airspaces (preserving clean geographic labels, attaching refId + reference aliases)
   for (const cp of chokepointsCfg.passages) {
+    const refAnchor = cp.refId ? refAnchorById.get(cp.refId) : null;
     registerNode({
       id: cp.id,
+      ...(cp.refId ? { refId: cp.refId, refIds: [cp.refId] } : {}),
       type: 'chokepoint',
       code: cp.id,
       codeStandard: 'custom',
@@ -954,13 +918,15 @@ async function main() {
       lat: cp.lat,
       major: Boolean(cp.major),
       marnetPassage: cp.marnetPassage,
-      aliases: cp.aliases ?? [],
+      aliases: [...(cp.aliases ?? []), ...(refAnchor?.aliases ?? []), ...(cp.refId ? [cp.refId] : [])],
       curated: true,
     });
   }
   for (const as of chokepointsCfg.airspaces) {
+    const refAnchor = as.refId ? refAnchorById.get(as.refId) : null;
     registerNode({
       id: as.id,
+      ...(as.refId ? { refId: as.refId, refIds: [as.refId] } : {}),
       type: 'airspace',
       code: as.id,
       codeStandard: 'custom',
@@ -972,7 +938,7 @@ async function main() {
       boxes: as.boxes,
       ...(as.firs?.length && { firs: as.firs }),
       ...(as.polygons?.length && { polygons: as.polygons }),
-      aliases: as.aliases ?? [],
+      aliases: [...(as.aliases ?? []), ...(refAnchor?.aliases ?? []), ...(as.refId ? [as.refId] : [])],
       curated: true,
     });
   }
@@ -989,6 +955,7 @@ async function main() {
   }
 
   // 4. Ingest global public ports directly under raw 5-char UN/LOCODE IDs
+  const legacyCityUmbrellaCodes = new Set(['CNSZX', 'CNCAN']);
   let publicPortsLoaded = 0;
   let publicPortsSnapped = 0;
   for (const feature of portsRaw.features ?? []) {
@@ -999,6 +966,7 @@ async function main() {
     const props = feature.properties ?? {};
     const locode = typeof props.port === 'string' ? props.port.trim().toUpperCase() : '';
     if (!/^[A-Z]{2}[A-Z0-9]{3}$/.test(locode)) continue;
+    if (legacyCityUmbrellaCodes.has(locode)) continue;
     publicPortsLoaded++;
 
     const snap = snapToMarnet(lon, lat, 200);
@@ -1183,6 +1151,12 @@ async function main() {
       ne_10m_roads: { bytes: roadsStat.size, mtime: roadsStat.mtime.toISOString() },
       airline_routes: { bytes: airRoutesStat.size, mtime: airRoutesStat.mtime.toISOString() },
       ...(firStat && { fir_boundaries: { bytes: firStat.size, mtime: firStat.mtime.toISOString() } }),
+      supply_network_reference: {
+        version: supplyRef.manifest?.version ?? null,
+        generatedAt: supplyRef.manifest?.generated_at ?? supplyRef.manifest?.generatedAt ?? null,
+        anchors: supplyRef.anchors.length,
+        lanes: supplyRef.lanes.length,
+      },
     },
     counts,
   };

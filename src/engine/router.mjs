@@ -12,6 +12,7 @@ const localizedNames = (id) => Object.hasOwn(endpointNamesZh, id) ? endpointName
 export function createRouter(compiledGraph) {
   const nodes = compiledGraph.nodes ?? [];
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const nodeByRefId = new Map();
   const nodeByLegacyId = new Map();
   const nodeByCode = new Map();
   const nodesByAlias = new Map();
@@ -45,6 +46,9 @@ export function createRouter(compiledGraph) {
   }
 
   for (const node of nodes) {
+    for (const rid of node.refIds ?? (node.refId ? [node.refId] : [])) {
+      nodeByRefId.set(rid, node);
+    }
     for (const lid of node.legacyIds ?? []) {
       nodeByLegacyId.set(lid, node);
     }
@@ -94,8 +98,11 @@ export function createRouter(compiledGraph) {
     }
 
     const str = String(query).trim();
-    if (nodeById.has(str)) return nodeById.get(str);
+    const direct = nodeById.get(str);
+    if (direct?.curated) return direct;
+    if (nodeByRefId.has(str)) return nodeByRefId.get(str);
     if (nodeByLegacyId.has(str)) return nodeByLegacyId.get(str);
+    if (direct) return direct;
 
     const coordMatch = str.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
     if (coordMatch) {
@@ -162,6 +169,7 @@ export function createRouter(compiledGraph) {
     matches.sort((a, b) => b.score - a.score || (a.node.name_en || '').localeCompare(b.node.name_en || ''));
     return matches.slice(0, limit).map(({ node }) => ({
       id: node.id,
+      ...(node.refId ? { refId: node.refId } : {}),
       type: node.type,
       functions: node.functions ?? [node.type],
       code: node.code ?? null,
@@ -229,6 +237,24 @@ export function createRouter(compiledGraph) {
     }));
   }
 
+  function resolveAvoid(avoid) {
+    const tokens = Array.isArray(avoid)
+      ? avoid
+      : String(avoid ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    for (const token of tokens) {
+      const trimmed = String(token ?? '').trim();
+      if (!trimmed) continue;
+      const canonical = resolveNode(trimmed)?.id ?? trimmed;
+      if (!seen.has(canonical)) {
+        seen.add(canonical);
+        out.push(canonical);
+      }
+    }
+    return out;
+  }
+
   function findRoutes({
     from,
     to,
@@ -243,7 +269,7 @@ export function createRouter(compiledGraph) {
     if (!destNode) throw new Error(`Unknown destination node: ${to}`);
 
     const requestedModes = new Set(Array.isArray(modes) ? modes : String(modes).split(',').map((s) => s.trim()).filter(Boolean));
-    const avoidSet = new Set(Array.isArray(avoid) ? avoid : String(avoid).split(',').map((s) => s.trim()).filter(Boolean));
+    const avoidSet = new Set(resolveAvoid(avoid));
     avoidSet.delete(originNode.id);
     avoidSet.delete(destNode.id);
 
@@ -282,6 +308,7 @@ export function createRouter(compiledGraph) {
       graphVersion: compiledGraph.graphVersion,
       origin: {
         id: originNode.id,
+        ...(originNode.refId ? { refId: originNode.refId } : {}),
         type: originNode.type,
         code: originNode.code ?? null,
         codeStandard: originNode.codeStandard ?? 'custom',
@@ -292,6 +319,7 @@ export function createRouter(compiledGraph) {
       },
       destination: {
         id: destNode.id,
+        ...(destNode.refId ? { refId: destNode.refId } : {}),
         type: destNode.type,
         code: destNode.code ?? null,
         codeStandard: destNode.codeStandard ?? 'custom',
@@ -387,6 +415,7 @@ export function createRouter(compiledGraph) {
 
   return {
     resolveNode,
+    resolveAvoid,
     searchNodes,
     findRoutes,
     compareDisruption,

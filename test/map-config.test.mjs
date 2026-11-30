@@ -21,9 +21,9 @@ const tokens = {
   },
 };
 
-test('getLegStrokeStyle styles multimodal sea route legs by each leg mode (CNSZX -> AEDXB avoiding CP_HORMUZ)', () => {
+test('getLegStrokeStyle styles multimodal sea route legs by each leg mode (CNSNZ -> AEDXB avoiding CP_HORMUZ)', () => {
   const res = router.findRoutes({
-    from: 'CNSZX',
+    from: 'CNSNZ',
     to: 'AEDXB',
     modes: ['sea'],
     avoid: ['CP_HORMUZ'],

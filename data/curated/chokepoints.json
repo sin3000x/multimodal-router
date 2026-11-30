@@ -2,6 +2,7 @@
   "passages": [
     {
       "id": "CP_BAB",
+      "refId": "chokepoint:bab-el-mandeb",
       "marnetPassage": "babalmandab",
       "type": "chokepoint",
       "name_zh": "曼德海峡",
@@ -14,6 +15,7 @@
     },
     {
       "id": "CP_SUEZ",
+      "refId": "chokepoint:suez-canal",
       "marnetPassage": "suez",
       "type": "chokepoint",
       "name_zh": "苏伊士运河",
@@ -26,6 +28,7 @@
     },
     {
       "id": "CP_HORMUZ",
+      "refId": "chokepoint:strait-of-hormuz",
       "marnetPassage": "ormuz",
       "type": "chokepoint",
       "name_zh": "霍尔木兹海峡",
@@ -38,6 +41,7 @@
     },
     {
       "id": "CP_MALACCA",
+      "refId": "chokepoint:strait-of-malacca",
       "marnetPassage": "malacca",
       "type": "chokepoint",
       "name_zh": "马六甲海峡",
@@ -50,6 +54,7 @@
     },
     {
       "id": "CP_SUNDA",
+      "refId": "chokepoint:sunda-strait",
       "marnetPassage": "sunda",
       "type": "chokepoint",
       "name_zh": "巽他海峡",
@@ -62,6 +67,7 @@
     },
     {
       "id": "CP_CAPE",
+      "refId": "chokepoint:cape-of-good-hope",
       "marnetPassage": "south_africa",
       "type": "chokepoint",
       "name_zh": "好望角",
@@ -74,6 +80,7 @@
     },
     {
       "id": "CP_GIBRALTAR",
+      "refId": "chokepoint:strait-of-gibraltar",
       "marnetPassage": "gibraltar",
       "type": "chokepoint",
       "name_zh": "直布罗陀海峡",
@@ -86,6 +93,7 @@
     },
     {
       "id": "CP_PANAMA",
+      "refId": "chokepoint:panama-canal",
       "marnetPassage": "panama",
       "type": "chokepoint",
       "name_zh": "巴拿马运河",
@@ -98,6 +106,7 @@
     },
     {
       "id": "CP_BOSPHORUS",
+      "refId": "chokepoint:bosporus",
       "marnetPassage": "bosporus",
       "type": "chokepoint",
       "name_zh": "博斯普鲁斯海峡",
@@ -110,6 +119,7 @@
     },
     {
       "id": "CP_DARDANELLES",
+      "refId": "chokepoint:dardanelles",
       "marnetPassage": "dardanelles",
       "type": "chokepoint",
       "name_zh": "达达尼尔海峡",
@@ -164,6 +174,7 @@
   "airspaces": [
     {
       "id": "AS_RUSSIA",
+      "refId": "airspace:russia",
       "type": "airspace",
       "name_zh": "俄罗斯空域",
       "name_en": "Russian airspace",
@@ -178,6 +189,7 @@
     },
     {
       "id": "AS_MIDEAST",
+      "refId": "airspace:middle-east",
       "type": "airspace",
       "name_zh": "中东冲突空域",
       "name_en": "Middle East conflict airspace",

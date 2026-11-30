@@ -1,0 +1,39 @@
+{
+  "description": "Precomputation disruption scenarios for multimodal-router.",
+  "scenarios": [
+    {
+      "id": "baseline",
+      "label": "基线路径",
+      "avoid": []
+    },
+    {
+      "id": "suez_redsea",
+      "label": "红海-苏伊士受阻",
+      "avoid": [
+        "CP_SUEZ",
+        "CP_BAB"
+      ]
+    },
+    {
+      "id": "hormuz",
+      "label": "霍尔木兹海峡受阻",
+      "avoid": [
+        "CP_HORMUZ"
+      ]
+    },
+    {
+      "id": "malacca",
+      "label": "马六甲海峡受阻",
+      "avoid": [
+        "CP_MALACCA"
+      ]
+    },
+    {
+      "id": "panama",
+      "label": "巴拿马运河受阻",
+      "avoid": [
+        "CP_PANAMA"
+      ]
+    }
+  ]
+}
