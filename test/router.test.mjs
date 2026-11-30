@@ -535,3 +535,59 @@ test('Drayage legs are excluded from transferCount and do not penalize reliabili
   assert.equal(air1Stop.legs.filter((l) => l.kind !== 'drayage').length, 2);
   assert.equal(air1Stop.metrics.transferCount, 1);
 });
+
+test('Sea-air intermodal routing works opt-in via whitelisted hubs and respects avoid/maxRoutes/cache', () => {
+  // Default modes do not include sea-air
+  const defaultRes = router.findRoutes({ from: 'CNSNZ', to: 'KENBO', maxRoutes: 8 });
+  assert.equal(defaultRes.countsByMode['sea-air'], 0);
+  assert.ok(!defaultRes.routes.some((r) => r.mode === 'sea-air'));
+
+  // Opt-in sea-air on CNSNZ -> KENBO
+  const res = router.findRoutes({
+    from: 'CNSNZ',
+    to: 'KENBO',
+    modes: ['sea', 'air', 'sea-air'],
+    maxRoutes: 9,
+    includeGeometry: true,
+  });
+  const seaRoutes = res.routes.filter((r) => r.mode === 'sea');
+  const airRoutes = res.routes.filter((r) => r.mode === 'air');
+  const seaAirRoutes = res.routes.filter((r) => r.mode === 'sea-air');
+  assert.ok(seaRoutes.length >= 1 && airRoutes.length >= 1 && seaAirRoutes.length >= 1);
+
+  const dxbSeaAir = seaAirRoutes.find((r) => r.viaHub?.id === 'DXB');
+  assert.ok(dxbSeaAir, 'expected sea-air via Dubai (AEJEA/DXB)');
+  assert.ok(
+    dxbSeaAir.metrics.transitDays > airRoutes[0].metrics.transitDays &&
+      dxbSeaAir.metrics.transitDays < seaRoutes[0].metrics.transitDays,
+    `expected sea-air transitDays (${dxbSeaAir.metrics.transitDays}) between air (${airRoutes[0].metrics.transitDays}) and sea (${seaRoutes[0].metrics.transitDays})`
+  );
+  assert.ok(
+    dxbSeaAir.metrics.costIndex > seaRoutes[0].metrics.costIndex &&
+      dxbSeaAir.metrics.costIndex < airRoutes[0].metrics.costIndex,
+    `expected sea-air costIndex (${dxbSeaAir.metrics.costIndex}) between sea (${seaRoutes[0].metrics.costIndex}) and air (${airRoutes[0].metrics.costIndex})`
+  );
+  assert.ok(dxbSeaAir.legs.every((l) => Array.isArray(l.geometry) && l.geometry.length >= 2));
+
+  // Avoid excludes Dubai hub
+  const avoidDxb = router.findRoutes({
+    from: 'CNSNZ',
+    to: 'KENBO',
+    modes: ['sea-air'],
+    avoid: ['DXB'],
+    maxRoutes: 6,
+  });
+  assert.ok(!avoidDxb.routes.some((r) => r.viaHub?.id === 'DXB'));
+
+  // Cache keys stay distinct when modes includes sea-air
+  const tempDir = mkdtempSync(join(tmpdir(), 'mmr-sea-air-'));
+  try {
+    const cache = createRouteCache({ dbPath: join(tempDir, 'c.sqlite'), graphVersion: graph.graphVersion });
+    const k1 = cache.makeKey('routes', { from: 'CNSNZ', to: 'KENBO', modes: ['sea', 'air'] });
+    const k2 = cache.makeKey('routes', { from: 'CNSNZ', to: 'KENBO', modes: ['sea', 'air', 'sea-air'] });
+    assert.notEqual(k1, k2);
+    cache.close();
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});

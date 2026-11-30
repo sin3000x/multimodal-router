@@ -39,6 +39,12 @@
 - **手工走廊 K 最短路**：在 `83` 条精选陆铁走廊上通过迭代边惩罚生成中欧班列、跨里海中间走廊、海湾 GCC 陆桥与东非走廊等方案。
 - **零分配 A\* 全球公路 (`road-router.mjs`)**：未命中手工走廊时，先用 `comp` 在 $O(1)$ 时间内跳过跨海/不同大陆起终点，再使用预分配 `TypedArray` 与 `MinHeap` 在 `roadnet` 上跑 A* 搜索（支持威海→大连环渤海绕行等长距离陆路），并自动累计途经国家的边境摩擦惩罚。
 
+### 2.4 海空联运 (`src/engine/sea-air-router.mjs`)
+- **默认策略**：`sea-air` 为显式启用模态（默认 `modes: ["sea", "air", "rail", "road"]` 不包含 `sea-air`，需在 `modes` 中显式传入 `sea-air`），以保证既有接口槽位分配与 Risk Radar 快照向后兼容。
+- **白名单港机换乘枢纽**：从精选全球海空换装枢纽白名单（如 `DXB/AEJEA`、`SIN/SGSIN`、`HKG/HKHKG`、`LAX/USLAX`、`DOH/QAHMD`、`AMS/NLRTM` 等）中筛选 Tier 1/2 港口与活跃枢纽机场，要求同国、港机距离 `<= SEA_AIR_PORT_AIRPORT_MAX_KM`（`60 km`）且不跨越公海。
+- **组合与避让**：仅支持最多 1 次海转空换乘（`routeSea(起点→换乘港)` + 港机短驳换装 + `routeAir(换乘机场→终点)`），完整尊重 `avoid` 避让条件并按枢纽去重。
+- **第二阶段预留**：空转海（`air-sea`）及海/空与铁路/公路的长途多式联运接驳暂未启用，后续可在 `sea-air-router.mjs` 基础上对称扩展反向换装方向与多模态组合器，复用 `scoreRoute` 的逐腿评分能力。
+
 ## 3. 成本、时效与清关模型 (`src/engine/cost-model.mjs`)
 
 - **港口分级滞留**：Tier 2 非本港海运段增加 `+0.55 天 / +0.45 成本`，Tier 3 支线港增加 `+1.0 天 / +0.8 成本`。

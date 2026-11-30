@@ -41,6 +41,18 @@ export const MODE_PROFILES = {
     baseCost: 0.3,
     reliabilityBase: 0.97,
   },
+  'sea-air': {
+    label: '海空联运',
+    reliabilityBase: 0.87,
+  },
+};
+
+// Placeholder estimates for sea-to-air transshipment (bonded devanning,
+// port-to-airport shuttle, customs transit, and air cargo build-up/screening).
+export const SEA_AIR_TRANSFER_PROFILE = {
+  dwellDays: 1.0, // placeholder estimate
+  costIndex: 3.5, // placeholder estimate
+  reliabilityDrop: 0.04, // placeholder estimate
 };
 
 export const GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'KW', 'BH', 'OM']);
@@ -75,6 +87,7 @@ export function estimateLegMetrics(
     destPortTier = null,
     isOriginHomePort = true,
     isDestHomePort = true,
+    isSeaAirTransfer = false,
     borderDays = 0,
     borderCost = 0,
   } = {}
@@ -83,8 +96,17 @@ export function estimateLegMetrics(
   const profile = MODE_PROFILES[mode] ?? MODE_PROFILES.road;
   const dist = Math.max(0, Number(leg.distanceKm) || 0);
 
-  // Drayage legs on sea/rail routes: differentiate rail corridors, cross-region alternate ports, and local home-port drayage
+  // Drayage legs on sea/rail/sea-air routes: differentiate sea-air port-to-airport transshipment, rail corridors, cross-region alternate ports, and local home-port drayage
   if (leg.kind === 'drayage') {
+    if (isSeaAirTransfer) {
+      const days = dist / 45 / 24 + SEA_AIR_TRANSFER_PROFILE.dwellDays + borderDays;
+      const cost = (dist / 1000) * 8.0 + SEA_AIR_TRANSFER_PROFILE.costIndex + borderCost;
+      return {
+        distanceKm: +dist.toFixed(1),
+        transitDays: +days.toFixed(2),
+        costIndex: +cost.toFixed(2),
+      };
+    }
     if (leg.mode === 'rail') {
       const days = dist / 50 / 24 + 0.35 + borderDays;
       const cost = (dist / 1000) * 3.8 + 0.35 + borderCost;

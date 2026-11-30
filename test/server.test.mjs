@@ -181,6 +181,12 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.equal(portRoute.origin.id, 'CNSHK');
     assert.ok(portRoute.routes.some((route) => route.originGateway.id === 'CNSHK'));
 
+    const seaAirRes = await fetch(`${baseUrl}/v1/routes?${new URLSearchParams({ from: 'CNSNZ', to: 'KENBO', modes: 'sea,air,sea-air', maxRoutes: '9' })}`);
+    assert.equal(seaAirRes.status, 200);
+    const seaAirData = await seaAirRes.json();
+    assert.ok(seaAirData.countsByMode['sea-air'] >= 1);
+    assert.ok(seaAirData.routes.some((route) => route.mode === 'sea-air'));
+
     // 5. POST /v1/routes/compare (supports refId in avoid and shares cache with short ID)
     const cmpRes = await fetch(`${baseUrl}/v1/routes/compare`, {
       method: 'POST',

@@ -2,6 +2,7 @@ import { haversineKm, normalizeLon } from './geo.mjs';
 import { createSeaRouter } from './sea-router.mjs';
 import { createAirRouter } from './air-router.mjs';
 import { createLandRouter } from './land-router.mjs';
+import { createSeaAirRouter } from './sea-air-router.mjs';
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
 const passageTypes = new Set(['chokepoint', 'airspace', 'sea_area']);
@@ -86,6 +87,7 @@ export function createRouter(compiledGraph) {
   const routeSea = createSeaRouter(compiledGraph, landConnectionsByNode, portGroups);
   const routeAir = createAirRouter(compiledGraph);
   const routeLand = createLandRouter(compiledGraph);
+  const routeSeaAir = createSeaAirRouter(compiledGraph, { routeSea, routeAir });
 
   function resolveNode(query) {
     if (!query) return null;
@@ -305,6 +307,7 @@ export function createRouter(compiledGraph) {
     const byMode = {
       sea: [],
       air: [],
+      'sea-air': [],
       rail: [],
       road: [],
       local: [],
@@ -317,6 +320,7 @@ export function createRouter(compiledGraph) {
     } else {
       if (requestedModes.has('sea')) byMode.sea = routeSea(originNode, destNode, opts);
       if (requestedModes.has('air')) byMode.air = routeAir(originNode, destNode, opts);
+      if (requestedModes.has('sea-air')) byMode['sea-air'] = routeSeaAir(originNode, destNode, opts);
       if (requestedModes.has('rail') || requestedModes.has('road')) {
         const landRoutes = routeLand(originNode, destNode, opts);
         for (const r of landRoutes) {
@@ -363,6 +367,7 @@ export function createRouter(compiledGraph) {
       countsByMode: {
         sea: byMode.sea.length,
         air: byMode.air.length,
+        'sea-air': byMode['sea-air'].length,
         rail: byMode.rail.length,
         road: byMode.road.length,
         local: byMode.local.length,

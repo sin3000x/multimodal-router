@@ -78,7 +78,7 @@
 | --- | --- | --- | --- | --- |
 | `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
-| `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
+| `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。起终点仍为必经点；GET 请求可用英文逗号分隔。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
@@ -128,7 +128,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `origin / destination` | `object` | 归一化后的起终点信息（含 id、type、code、codeStandard、name_zh、name_en、lon、lat）。 |
 | `straightLineKm` | `number` | 起终点间大圆直线距离（公里）。 |
 | `avoid` | `string[]` | 本次生效的避让 ID 列表。 |
-| `countsByMode` | `object` | 各运输方式（sea、air、rail、road、local）命中的候选路径总数。 |
+| `countsByMode` | `object` | 各运输方式（sea、air、sea-air、rail、road、local）命中的候选路径总数。 |
 | `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。 |
 | `meta.cache` | `object` | 缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。 |
 
@@ -220,7 +220,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | --- | --- | --- | --- | --- |
 | `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
-| `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
+| `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算，起终点仍为必经点。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |

@@ -26,7 +26,7 @@ const ROUTE_COMMON_PARAMS = [
     type: 'string[] | string',
     required: false,
     defaultValue: '["sea","air","rail","road"]',
-    desc: '启用的运输方式。可选值：sea（海运）、air（空运）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。',
+    desc: '启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。',
   },
   {
     name: 'avoid',
@@ -67,7 +67,7 @@ export const API_ENDPOINTS = [
       { name: 'origin / destination', type: 'object', desc: '归一化后的起终点信息（含 id、type、code、codeStandard、name_zh、name_en、lon、lat）。' },
       { name: 'straightLineKm', type: 'number', desc: '起终点间大圆直线距离（公里）。' },
       { name: 'avoid', type: 'string[]', desc: '本次生效的避让 ID 列表。' },
-      { name: 'countsByMode', type: 'object', desc: '各运输方式（sea、air、rail、road、local）命中的候选路径总数。' },
+      { name: 'countsByMode', type: 'object', desc: '各运输方式（sea、air、sea-air、rail、road、local）命中的候选路径总数。' },
       { name: 'routes[]', type: 'object[]', desc: '候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。' },
       { name: 'meta.cache', type: 'object', desc: '缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。' },
     ],
