@@ -1,5 +1,6 @@
 import { createEndpointPicker } from './endpoint-picker.js';
 import { initApiCatalog } from './api-catalog.js';
+import { detourChipLabels, withDetourEstimate } from './detour-labels.js';
 import {
   buildCompareModel,
   compareModeKey,
@@ -1201,7 +1202,8 @@ function mapTargetAt(x, y, pointerType) {
 }
 
 function legSummary(leg) {
-  return `${MODE_LABELS[leg.mode] || leg.mode} · ${leg.fromName} → ${leg.toName} · ${leg.distanceKm} km`;
+  const summary = `${MODE_LABELS[leg.mode] || leg.mode} · ${leg.fromName} → ${leg.toName} · ${leg.distanceKm} km`;
+  return withDetourEstimate(summary, leg);
 }
 
 function clearMapHover() {
@@ -2078,6 +2080,8 @@ function renderRouteCard(route, leg) {
   byId('card-gateways').textContent = gatewayChain(route, true);
   byId('card-leg').textContent = leg ? legSummary(leg) : '';
   byId('card-leg').classList.toggle('hidden', !leg);
+  const hasEstimate = route.detourEstimated || route.legs.some((item) => item.detourEstimated);
+  byId('card-detour-note').classList.toggle('hidden', !hasEstimate);
   byId('card-distance').textContent = `${route.metrics.distanceKm} km`;
   byId('card-time').textContent = `${route.metrics.transitDays} 天`;
   byId('card-cost').textContent = route.metrics.costIndex;
@@ -2141,6 +2145,17 @@ function renderRouteCard(route, leg) {
     chip.textContent = isBlocked ? `${cp.name_zh}（受阻）` : cp.name_zh;
     return chip;
   });
+  for (const label of detourChipLabels(route, (id) => {
+    const node = avoidPicker.findNode(id);
+    if (node) return node.name_zh || nodeLabel(node);
+    // The default closure is omitted from the selectable airspace catalog.
+    return id === 'AS_UKRAINE' ? '乌克兰空域' : id;
+  })) {
+    const chip = document.createElement('span');
+    chip.className = 'chip detour';
+    chip.textContent = label;
+    chips.push(chip);
+  }
   if ((!compareModel && route.deltaDays != null) || (compareModel && route.showDelta && route.deltaDays != null)) {
     const delta = document.createElement('span');
     delta.className = 'chip delta';
@@ -2702,6 +2717,7 @@ function initAvoidPicker(chokepoints) {
   loadNodes();
   return {
     add,
+    findNode: (id) => catalog.get(id)?.node,
     excludeEndpoints(origin, destination) {
       const removedOrigin = avoidNodes.delete(origin.id);
       const removedDestination = avoidNodes.delete(destination.id);

@@ -90,3 +90,16 @@ test('getLegStrokeStyle preserves baseline-affected styling and falls back to ro
     dash: [],
   });
 });
+
+test('getLegStrokeStyle dots only the estimated leg and prioritizes the affected baseline style', () => {
+  const estimated = { mode: 'air', detourEstimated: true };
+  const ordinary = { mode: 'air' };
+  const route = { mode: 'air', compareRole: 'detour', legs: [estimated, ordinary] };
+
+  assert.deepEqual(getLegStrokeStyle(route, estimated, tokens), { color: tokens.modes.air, dash: [1.5, 4.5] });
+  assert.deepEqual(getLegStrokeStyle(route, ordinary, tokens), { color: tokens.modes.air, dash: [6, 4] });
+  assert.deepEqual(getLegStrokeStyle({ ...route, compareRole: 'baseline-affected' }, estimated, tokens), {
+    color: tokens.baseline,
+    dash: [8, 5],
+  });
+});

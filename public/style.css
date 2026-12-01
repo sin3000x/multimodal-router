@@ -983,6 +983,11 @@ body {
 .cp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .chip { font-size: 11px; background: var(--surface); border: 1px solid var(--panel-border); padding: 2px 6px; border-radius: 4px; }
 .chip.delta { border-color: var(--road); color: var(--road); }
+.chip.detour {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: color-mix(in srgb, var(--warning) 55%, var(--text));
+}
 
 .map-route-card summary { font-size: 11px; cursor: pointer; }
 .card-waypoints { margin-bottom: 6px; }
