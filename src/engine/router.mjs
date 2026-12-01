@@ -324,9 +324,16 @@ export function createRouter(compiledGraph) {
       );
     }
     const requestedModes = new Set(modeList);
-    const avoidSet = new Set(resolveAvoid(avoid));
+    const resolvedAvoid = resolveAvoid(avoid);
+    const avoidSet = new Set(resolvedAvoid);
     avoidSet.delete(originNode.id);
     avoidSet.delete(destNode.id);
+    const airAvoidSet = new Set(avoidSet);
+    for (const { id, type } of [originNode, destNode]) {
+      if (resolvedAvoid.includes(id) && ['airport', 'hub_airport', 'country'].includes(type)) {
+        airAvoidSet.add(id);
+      }
+    }
 
     const viaNodes = resolveVia(via);
     const viaIds = viaNodes.map((node) => node.id);
@@ -345,7 +352,7 @@ export function createRouter(compiledGraph) {
     if (viaNodes.length) {
       const blocksViaCountry = createCountryAvoidance(avoidSet);
       const routeSegment = (from, to) => findRoutes({
-        from, to, modes: modeList, avoid: [...avoidSet], includeGeometry, maxRoutes: 24,
+        from, to, modes: modeList, avoid: [...airAvoidSet], includeGeometry, maxRoutes: 24,
       }, blocksViaCountry);
       const combined = viaIds.some((id) => avoidSet.has(id))
         ? { routes: [], byMode: {} }
@@ -360,7 +367,7 @@ export function createRouter(compiledGraph) {
       byMode.local = routeLand(originNode, destNode, opts);
     } else {
       if (requestedModes.has('sea')) byMode.sea = routeSea(originNode, destNode, opts);
-      if (requestedModes.has('air')) byMode.air = routeAir(originNode, destNode, opts);
+      if (requestedModes.has('air')) byMode.air = routeAir(originNode, destNode, { ...opts, avoidSet: airAvoidSet });
       if (requestedModes.has('sea-air')) byMode['sea-air'] = routeSeaAir(originNode, destNode, opts);
       if (requestedModes.has('rail') || requestedModes.has('road')) {
         const landRoutes = routeLand(originNode, destNode, opts);
@@ -403,7 +410,7 @@ export function createRouter(compiledGraph) {
         lat: destNode.lat,
       },
       straightLineKm,
-      avoid: [...avoidSet],
+      avoid: [...(requestedModes.has('air') ? airAvoidSet : avoidSet)],
       ...(viaIds.length ? { via: viaIds } : {}),
       routes: selected,
       countsByMode: Object.fromEntries(Object.entries(byMode).map(([mode, routes]) => [mode, routes.length])),

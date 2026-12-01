@@ -41,26 +41,6 @@ const MAJOR_AIR_CARGO_HUBS = new Set([
   'ADD', 'NBO', 'JNB', 'CAI', 'GRU', 'BOG', 'SCL', 'MEX',
 ]);
 
-const CARGO_FREIGHTER_LINKS = [
-  // Asia <-> Europe dedicated freighter trunks
-  ['SZX', 'AMS'], ['SZX', 'FRA'], ['SZX', 'LGG'], ['SZX', 'LHR'],
-  ['HKG', 'AMS'], ['HKG', 'FRA'], ['HKG', 'LGG'], ['HKG', 'LUX'], ['HKG', 'LHR'],
-  ['PVG', 'AMS'], ['PVG', 'FRA'], ['PVG', 'LGG'], ['PVG', 'LUX'],
-  ['CAN', 'AMS'], ['CAN', 'FRA'],
-  // Asia <-> Anchorage (ANC) <-> Americas freighter trunks
-  ['HKG', 'ANC'], ['PVG', 'ANC'], ['SZX', 'ANC'], ['CAN', 'ANC'],
-  ['ICN', 'ANC'], ['NRT', 'ANC'], ['TPE', 'ANC'],
-  ['ANC', 'ORD'], ['ANC', 'LAX'], ['ANC', 'JFK'], ['ANC', 'MIA'],
-  ['ANC', 'MEM'], ['ANC', 'CVG'], ['ANC', 'MEX'],
-  ['MIA', 'BOG'], ['MIA', 'GRU'], ['MIA', 'SCL'], ['MIA', 'LIM'],
-  // Asia <-> Middle East <-> Africa/Europe freighter trunks
-  ['SZX', 'DXB'], ['SZX', 'DOH'], ['SZX', 'RUH'],
-  ['HKG', 'DXB'], ['HKG', 'DOH'], ['PVG', 'DXB'], ['PVG', 'DOH'], ['CAN', 'DXB'],
-  ['DXB', 'AMS'], ['DXB', 'FRA'], ['DXB', 'LGG'], ['DXB', 'ADD'], ['DXB', 'NBO'], ['DXB', 'JNB'],
-  ['DOH', 'AMS'], ['DOH', 'FRA'], ['DOH', 'LGG'], ['DOH', 'ADD'], ['DOH', 'JNB'],
-  ['ADD', 'EBB'], ['ADD', 'NBO'], ['ADD', 'JNB'], ['ADD', 'LUN'], ['ADD', 'LOS'],
-];
-
 // Historical IDs preserved in `legacyIds` and `aliases` for backward compatibility
 const LEGACY_ID_MAP = {
   CNSNZ: ['CNSZX', 'CITY_SZ'],
@@ -577,7 +557,7 @@ function buildSpatialGrid(vertices, cellDeg = 2) {
   };
 }
 
-function buildAirnet(airlineRoutesRaw, nodesById) {
+function buildAirnet(airlineRoutesRaw, nodesById, freighterLinks) {
   const isAirport = (id) => {
     const n = nodesById.get(id);
     return Boolean(n && (n.type === 'airport' || n.type === 'hub_airport'));
@@ -602,7 +582,7 @@ function buildAirnet(airlineRoutesRaw, nodesById) {
     }
   }
 
-  for (const [rawA, rawB] of CARGO_FREIGHTER_LINKS) {
+  for (const [rawA, rawB] of freighterLinks) {
     const a = rawA.toUpperCase();
     const b = rawB.toUpperCase();
     if (a === b || !isAirport(a) || !isAirport(b)) continue;
@@ -705,6 +685,12 @@ function buildFirCatalog(firRaw) {
 
 async function main() {
   const supplyRef = await loadSupplyRef(ROOT_DIR);
+  const airlineSource = supplyRef.upstreamDatasets.find(({ name }) => name === 'airline_routes.json');
+  const upstreamCommit = airlineSource?.url?.match(/\/([0-9a-f]{40})\/airline_routes\.json$/)?.[1];
+  if (!upstreamCommit || !airlineSource.sha256 || !airlineSource.dataAsOf) {
+    throw new Error('Missing airline_routes.json pin, SHA-256 or dataAsOf in sources/upstream-datasets.json.');
+  }
+  const { sha256, dataAsOf } = airlineSource;
   const rawPaths = {
     marnet_searoute: resolveRawFilePath(ROOT_DIR, 'marnet_searoute.geojson'),
     ports: resolveRawFilePath(ROOT_DIR, 'ports.geojson'),
@@ -749,7 +735,12 @@ async function main() {
       readFile(rawPaths.ports, 'utf8').then(JSON.parse),
       readFile(rawPaths.airports, 'utf8'),
       readFile(rawPaths.ne_10m_roads, 'utf8').then(JSON.parse),
-      readFile(rawPaths.airline_routes, 'utf8').then(JSON.parse),
+      readFile(rawPaths.airline_routes).then((bytes) => {
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
+          throw new Error(`SHA-256 mismatch for ${rawPaths.airline_routes}. Run npm run fetch:data to sync the pinned airline snapshot.`);
+        }
+        return JSON.parse(bytes);
+      }),
       readFile(supplyRef.countriesGeoPath, 'utf8').then(JSON.parse),
       rawPaths.fir_boundaries
         ? readFile(rawPaths.fir_boundaries, 'utf8').then(JSON.parse).catch(() => null)
@@ -762,7 +753,16 @@ async function main() {
     throw new Error('Missing topology files (chokepoint-bindings.json / land-corridors.json) in supply-network-reference.');
   }
 
-  const defaultClosedSet = new Set(bindings.defaultClosedAirspaces ?? []);
+  if (!bindings.defaultClosedAirspaces?.length ||
+      bindings.defaultClosedAirspaces.some((id) => !bindings.airspaces?.[id])) {
+    throw new Error('Missing defaultClosedAirspaces or their bindings in topology/chokepoint-bindings.json.');
+  }
+  for (const [id, cfg] of Object.entries(bindings.airspaces)) {
+    if (!Number.isFinite(cfg.detourFactor) || cfg.detourFactor < 1) {
+      throw new Error(`Missing or invalid detourFactor for ${id} in topology/chokepoint-bindings.json.`);
+    }
+  }
+  const defaultClosedSet = new Set(bindings.defaultClosedAirspaces);
   const chokepointsCfg = {
     passages: Object.entries(bindings.marnetPassage ?? {}).map(([refId, marnetPassage]) => {
       const anchor = refAnchorById.get(refId);
@@ -803,6 +803,7 @@ async function main() {
           region: anchor?.region ?? null,
           firs: cfg.firs ?? [],
           boxes: cfg.boxes ?? [],
+          detourFactor: cfg.detourFactor,
           aliases: anchor?.aliases ?? [],
         };
       }),
@@ -817,6 +818,7 @@ async function main() {
         name_en: anchor?.name?.en ?? id,
         firs: cfg.firs ?? [],
         boxes: cfg.boxes ?? [],
+        detourFactor: cfg.detourFactor,
       };
     }),
   };
@@ -1161,7 +1163,7 @@ async function main() {
     });
   }
 
-  const airnet = buildAirnet(airlineRoutesRaw, nodesById);
+  const airnet = buildAirnet(airlineRoutesRaw, nodesById, supplyRef.airFreighterLinks);
 
   const FALLBACK_ZH_NAMES = {
     CNJID: '建德港',
@@ -1256,7 +1258,8 @@ async function main() {
     seaAirTransfers,
   };
 
-  const payloadJson = JSON.stringify(payload);
+  const airlineProvenance = { upstreamCommit, sha256, dataAsOf };
+  const payloadJson = JSON.stringify({ ...payload, airlineProvenance });
   const graphVersion = createHash('sha256').update(payloadJson).digest('hex').slice(0, 12);
 
   const [marnetStat, portsStat, airportsStat, roadsStat, airRoutesStat, firStat] = await Promise.all([
@@ -1268,6 +1271,7 @@ async function main() {
     rawPaths.fir_boundaries ? stat(rawPaths.fir_boundaries).catch(() => null) : Promise.resolve(null),
   ]);
 
+  const airlineRoutesMeta = { ...airlineProvenance, fetchedAt: airRoutesStat.mtime.toISOString() };
   const counts = {
     nodesTotal: nodes.length,
     cities: nodes.filter((n) => n.type === 'city').length,
@@ -1302,7 +1306,7 @@ async function main() {
       ports: { bytes: portsStat.size, mtime: portsStat.mtime.toISOString() },
       airports: { bytes: airportsStat.size, mtime: airportsStat.mtime.toISOString() },
       ne_10m_roads: { bytes: roadsStat.size, mtime: roadsStat.mtime.toISOString() },
-      airline_routes: { bytes: airRoutesStat.size, mtime: airRoutesStat.mtime.toISOString() },
+      airline_routes: { bytes: airRoutesStat.size, ...airlineRoutesMeta },
       ...(firStat && { fir_boundaries: { bytes: firStat.size, mtime: firStat.mtime.toISOString() } }),
       supply_network_reference: {
         version: supplyRef.manifest?.version ?? null,
@@ -1317,7 +1321,7 @@ async function main() {
 
   await mkdir(COMPILED_DIR, { recursive: true });
   await Promise.all([
-    writeFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, refVersion: supplyRef.manifest?.version ?? null, ...payload })),
+    writeFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, refVersion: supplyRef.manifest?.version ?? null, meta: { airline_routes: airlineRoutesMeta }, ...payload })),
     writeFile(join(COMPILED_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n'),
   ]);
 

@@ -1,6 +1,6 @@
 {
-  "graphVersion": "517647be5d85",
-  "builtAt": "2026-12-01T04:49:08.656Z",
+  "graphVersion": "04e7d593a646",
+  "builtAt": "2026-12-01T08:05:30.453Z",
   "sources": {
     "marnet_searoute": {
       "bytes": 747209,
@@ -12,23 +12,26 @@
     },
     "airports": {
       "bytes": 12765214,
-      "mtime": "2026-12-01T03:22:16.000Z"
+      "mtime": "2026-12-01T02:16:35.136Z"
     },
     "ne_10m_roads": {
       "bytes": 50474096,
-      "mtime": "2026-12-01T03:22:19.000Z"
+      "mtime": "2026-12-01T02:16:47.003Z"
     },
     "airline_routes": {
       "bytes": 22950294,
-      "mtime": "2026-11-25T06:44:16.304Z"
+      "upstreamCommit": "ff16a0749fd642e469a5f561a984e77ae3740b7f",
+      "sha256": "2c22df2d10c0145406d599e400505f047026f697373fb969a5039ac060f1d463",
+      "dataAsOf": "2026-09-25",
+      "fetchedAt": "2026-11-25T06:44:16.304Z"
     },
     "fir_boundaries": {
       "bytes": 2344455,
-      "mtime": "2026-12-01T03:22:17.000Z"
+      "mtime": "2026-12-01T02:16:39.328Z"
     },
     "supply_network_reference": {
-      "version": "1.3.1",
-      "manifestSha256": "c15c1f02492f876aacc7931f5b33badc17b0a33192f7bdfc360cb3d89687ba78",
+      "version": "1.4.0",
+      "manifestSha256": "b2f5863d84bd8e939640370f61cefc7dc1eb0e695cd2f87924599cfe4fe472fa",
       "generatedAt": null,
       "anchors": 577,
       "lanes": 87

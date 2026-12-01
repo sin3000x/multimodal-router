@@ -214,6 +214,7 @@ export async function createRouterService({
           service: 'multimodal-router',
           graphVersion: graph.graphVersion,
           builtAt: manifest?.builtAt ?? null,
+          airnetAsOf: graph.meta?.airline_routes?.dataAsOf ?? null,
           counts: manifest?.counts ?? null,
           precomputed: precomputed
             ? { laneCount: precomputed.laneCount, generatedAt: precomputed.generatedAt }

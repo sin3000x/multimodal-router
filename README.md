@@ -8,12 +8,12 @@
 
 - **MARNET 全球海运航道网** (`eurostat/searoute` / `genthalili/searoute-py` `marnet_searoute.geojson`)：4,109 条全球海上航段及 13 个咽喉标识（苏伊士、曼德、霍尔木兹、马六甲、巽他、好望角、直布罗陀、巴拿马等），编译时自动处理跨 180° 经线拼接与 T 型节点切分，形成全联通单连通分量（6,704 顶点 / 12,954 边）。
 - **全球港口位置表** (`ports.geojson`，含 UN/LOCODE)：与业务精选节点合并，按 `portTier`（Tier 1 远洋母港 / Tier 2 区域及绕行枢纽 / Tier 3 普通支线港）分级，并通过空间网格与陆地掩膜（`land-mask.mjs`）自动吸附至 MARNET 海运顶点，过滤隔海相望的无效短驳港口。
-- **OurAirports 全球机场库** (`airports.csv`，Public Domain) 与 **全球定期航线/全货机网** (`Jonty/airline-route-data` `airline_routes.json` + 全货机干线补充)：筛选具备定期航班的 `large_airport` / `medium_airport` 及主要货运枢纽，编译为 **28,323 条**航线边（`airnet`），支持真实 0/1/2 次中转、常态乌克兰禁飞区避让、空中走廊绕飞与安克雷奇（`ANC`）技术经停。
+- **OurAirports 全球机场库** (`airports.csv`，Public Domain) 与 **全球定期航线/全货机网** (`Jonty/airline-route-data` `airline_routes.json` + 全货机干线补充)：筛选具备定期航班的 `large_airport` / `medium_airport` 及主要货运枢纽，编译为 **28,323 条**航线边（`airnet`），支持真实 0/1/2 次中转、空域暴露标注、默认乌克兰禁飞区及用户避让空域的绕行里程估算与安克雷奇（`ANC`）技术经停。
 - **Natural Earth 1:10m 全球干线公路网** (`ne_10m_roads.geojson`)：过滤轮渡与在建路段，经微断头焊接（`<= 3.5 km`）与二度节点拓扑缩并后形成紧凑陆路图 `roadnet`（20,045 顶点 / 27,368 边），支持同大陆任意节点 A* 沿陆路自动绕行（如威海→大连环渤海公路）。
-- **主数据与地理拓扑数据源 (`supply-network-reference` v1.3.1)**：
+- **主数据与地理拓扑数据源 (`supply-network-reference` v1.4.0)**：
   - 通过 `npm run fetch:data` 默认同步 `core`、`topology`、`geo-raw` 三包至 `data/supply-network-reference/`（也支持按需追加 `catalog-ports`、`catalog-airports`；本地联调支持 `SUPPLY_REF_DIR=../supply-network-reference/dist` 覆盖）。
   - `core` 包：全球国家、城市、港口、机场锚点（`anchors.json`）、87 条重点线路 OD 队列（`sites.json`、`lanes.json`）及城市-港口组（`port-groups.json`）。
-  - `topology` 包：咽喉与空域绑定（`topology/chokepoint-bindings.json`，含 `CP_SUEZ` / `CP_BAB` 耦合、MARNET 通道映射与乌克兰默认禁飞区）、83 条欧亚与中东非陆铁走廊（`topology/land-corridors.json`）、全球港口/机场中文译名索引（`i18n/zh-names.json`）及世界国家边界（`geo/countries.geojson`）。
+  - `topology` 包：咽喉与空域绑定（`topology/chokepoint-bindings.json`，含 `CP_SUEZ` / `CP_BAB` 耦合、MARNET 通道映射、乌克兰默认禁飞区与可调绕行系数）、全货机补充航线（`topology/air-freighter-links.json`）、83 条欧亚与中东非陆铁走廊（`topology/land-corridors.json`）、全球港口/机场中文译名索引（`i18n/zh-names.json`）及世界国家边界（`geo/countries.geojson`）。
   - `geo-raw` 包与未随包发布的原始图谱数据：`v1.3.0+` 出于许可合规，`geo-raw` 仅包含 `airports.csv`、`fir_boundaries.geojson` 与 `ne_10m_roads.geojson`；构建图谱所需的 `marnet_searoute.geojson`、`ports.geojson` 与 `airline_routes.json` 由 `npm run fetch:data` 依据 `sources/upstream-datasets.json` 自动同步并校验 SHA-256 至 `data/raw/`。
   - `topology/transfer-hubs.json` 提供海运枢纽分级、按优先级排列的海空联运港机配对和应急港口侧别。编译图的港口节点可通过 `sideOf` 按咽喉锚点查询侧别。
   - 本地保留预计算场景和参考锚点的路由兼容规则，维持已有港口、机场的候选资格和路由坐标。
@@ -37,7 +37,7 @@
 
 ## 快速开始
 
-`npm run fetch:data` 默认同步已发布的 v1.3.1 数据。下载器核对每个内容文件的 SHA-256，通过后才替换本地数据目录。使用上游本地构建联调时，可通过 `SUPPLY_REF_DIR=../supply-network-reference/dist` 指向其构建目录。
+`npm run fetch:data` 默认同步已发布的 v1.4.0 数据。下载器核对每个内容文件的 SHA-256，通过后才替换本地数据目录。使用上游本地构建联调时，可通过 `SUPPLY_REF_DIR=../supply-network-reference/dist` 指向其构建目录。
 
 ```bash
 # 1. 同步参考数据到 data/supply-network-reference/
@@ -108,7 +108,7 @@ npm run service:rebuild
 
 首页顶部的「API 说明」提供全部 HTTP 接口的请求/响应字段文档、在线试调（Try-it-out）、JSON/cURL 复制、可搜索参数词表以及编码/缓存/状态码接入规范。
 
-- `GET /health` — 服务健康状态、图谱版本、构建统计与缓存命中率
+- `GET /health` — 服务健康状态、图谱版本、航线快照日期、构建统计与缓存命中率
 - `GET /v1/nodes?q=...&type=...&limit=...` — 节点搜索与自动补全
 - `GET /v1/graph/nodes` — 全量带坐标图谱节点列表
 - `GET /v1/graph/links` — 全量海运航段与陆铁走廊坐标连线

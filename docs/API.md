@@ -17,7 +17,7 @@
 | 词表与图谱 | `GET` | `/v1/graph/nodes` | 全量图谱节点 | 一次性返回图谱内所有带有效坐标的非国家节点及其枢纽/接入元数据，供节点图谱视图与本地词表检索使用。 |
 | 词表与图谱 | `GET` | `/v1/graph/links` | 多式联运路网连线 | 返回图谱中的 MARNET 海运航段、陆铁走廊、全球公路网、航空航线及全球 ICAO FIR 空域边界数据，支持按 layers 参数按需拉取。 |
 | 快照与运维 | `GET` | `/v1/snapshots/risk-radar` | Risk Radar 快照 | 导出与 supply-chain-risk-radar/network.mjs 兼容的静态风险雷达网络快照。 |
-| 快照与运维 | `GET` | `/health` | 健康检查 | 返回服务存活状态、当前图谱版本、构建节点边统计、预计算快照信息与缓存命中率。 |
+| 快照与运维 | `GET` | `/health` | 健康检查 | 返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计、预计算快照信息与缓存命中率。 |
 
 ## 接入规范与通用约定
 
@@ -38,7 +38,7 @@
 
 - **途经节点**：可将港口、机场、陆路枢纽或口岸的标准节点 ID 加入 avoid。避让按图谱节点生效，查询起点和终点仍为必经点。
 - **海运咽喉联动**：避让 `CP_SUEZ`（苏伊士运河）或 `CP_BAB`（曼德海峡）时，系统会自动联动阻断耦合航段，模拟经好望角（`CP_CAPE`）或港口陆桥接驳的真实绕行。
-- **空域穿行与真实航网**：基于全球真实航线网（`airnet`）与全货机干线生成 0/1/2 次中转方案，默认常态避开乌克兰冲突空域；传入 `AS_RUSSIA` 或 `AS_MIDEAST` 时，优先尝试不落地空中走廊绕飞（如哈萨克—里海—黑海走廊、阿拉伯海—红海走廊）并保留经中东/东南亚/安克雷奇（`ANC`）技术经停或中转备选。
+- **空域穿行与真实航网**：真实航线网（`airnet`）与全货机干线决定空运连通性。途经 `AS_RUSSIA`、`AS_MIDEAST`、`AS_GULF` 等用户避让空域时保留航班，并用可调系数估算里程，标注「空域绕飞（估算）」。默认乌克兰禁飞区同样按系数估算，两端同国或任一端点位于区内时免除默认标注。
 - **陆路连通、港口分级与跨国清关**：海运选港按 `portTier`（1/2/3 级）排序并用 `land-mask` + `roadnet` 过滤隔海短驳；跨国公路/短驳自动叠加边境清关耗时与成本（`borderPenalty`）；手工走廊未覆盖的同大陆 OD 由全球干线公路网 A* 自动绕行。
 - **北极航线**：默认不启用北极通道，仅在显式允许时参与寻路。
 
@@ -79,7 +79,7 @@
 | `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
-| `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。起终点仍为必经点；GET 请求可用英文逗号分隔。 |
+| `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。避让机场、机场所在国家或覆盖机场的空域会筛掉相关空运航段。GET 请求可用英文逗号分隔。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
 | `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
@@ -131,7 +131,8 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `avoid` | `string[]` | 本次生效的避让 ID 列表。 |
 | `via` | `string[]` | 指定中转时返回，按请求顺序列出归一化节点 ID。 |
 | `countsByMode` | `object` | 各运输方式命中的候选路径数量。指定 via 时还包含实际拼接出的运输组合。 |
-| `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。 |
+| `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。 |
+| `routes[].legs[]（空运）` | `object[]` | passages 按飞行方向列出名义大圆首次命中的暴露空域。用于绕行估算的空域见 detouredAround，且从 passages 和路线 chokepoints 中移除。detourEstimated 为 true 时，geometry 仍是名义大圆，distanceKm 已含各空域绕行系数的加法叠加。 |
 | `routes[].segments / transfers` | `object[]` | 指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。可靠度取各段最低值，再减换装扣分。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。 |
 | `meta.cache` | `object` | 缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。 |
 
@@ -224,7 +225,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
-| `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的途经节点、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算，起终点仍为必经点。 |
+| `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算。空运使用与路径计算相同的避让规则。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
 | `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
@@ -730,7 +731,7 @@ curl 'http://127.0.0.1:4180/v1/snapshots/risk-radar'
 
 #### `GET /health` · 健康检查
 
-返回服务存活状态、当前图谱版本、构建节点边统计、预计算快照信息与缓存命中率。
+返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计、预计算快照信息与缓存命中率。
 
 **请求参数**
 
@@ -750,6 +751,7 @@ curl 'http://127.0.0.1:4180/health'
 | `service` | `string` | 服务标识（"multimodal-router"）。 |
 | `graphVersion` | `string` | 当前加载的图谱 SHA-256 版本。 |
 | `builtAt` | `string \| null` | 图谱最近编译时间（ISO 8601）。 |
+| `airnetAsOf` | `string \| null` | 定期航线快照所固定的上游提交 UTC 日期（YYYY-MM-DD）。 |
 | `counts` | `object \| null` | 节点、海运边、全球干线公路边（roadnetEdges）、航线边（airnetEdges）、陆铁走廊边（landEdges）等图谱规模统计。 |
 | `precomputed` | `object \| null` | 预计算快照概览（laneCount、generatedAt）。 |
 | `cache` | `object` | L1 内存与 L2 SQLite 缓存条目数及命中计数。 |
@@ -762,6 +764,7 @@ curl 'http://127.0.0.1:4180/health'
   "service": "multimodal-router",
   "graphVersion": "2b415c91c971",
   "builtAt": "2026-11-25T06:45:48.747Z",
+  "airnetAsOf": "2026-09-25",
   "counts": {
     "nodesTotal": 6801,
     "marnetVertices": 6704,

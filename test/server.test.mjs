@@ -21,6 +21,7 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.ok(health.graphVersion);
+    assert.match(health.airnetAsOf, /^\d{4}-\d{2}-\d{2}$/);
 
     // 2. Node search returns standard UN/LOCODE IDs
     const nodesRes = await fetch(`${baseUrl}/v1/nodes?q=Rotterdam`);

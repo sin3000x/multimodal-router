@@ -91,8 +91,6 @@ export function estimateLegMetrics(
     isTransfer = false,
     isTechStop = false,
     thinRoute = false,
-    airwayDetourDays = 0,
-    airwayDetourCost = 0,
     isRemoteAlternate = false,
     isSecondaryPort = false,
     originPortTier = 1,
@@ -171,8 +169,6 @@ export function estimateLegMetrics(
       dwellDays += 0.3;
       baseCost += 0.45;
     }
-    dwellDays += airwayDetourDays;
-    baseCost += airwayDetourCost;
   }
 
   if (mode === 'sea') {

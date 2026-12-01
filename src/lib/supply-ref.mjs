@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export const DEFAULT_REF_REPO = process.env.SUPPLY_REF_REPO || 'sin3000x/supply-network-reference';
-export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.3.1';
+export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.4.0';
 export const DEFAULT_REF_PACKS = ['core', 'topology', 'geo-raw'];
 export const SUPPORTED_REF_PACKS = ['core', 'topology', 'geo-raw', 'catalog-ports', 'catalog-airports'];
 
@@ -103,10 +103,14 @@ export function anchorToShortId(anchor) {
 }
 
 /**
- * Load core + topology from supply-network-reference, including v1.2.0 transfer hubs.
+ * Load core + topology from supply-network-reference, including routing topology and upstream source metadata.
  */
 export async function loadSupplyRef(rootDir) {
   const dir = resolveSupplyRefDir(rootDir);
+  const readRequired = (path) => readFile(join(dir, path), 'utf8').then(JSON.parse).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error(`Missing ${path} in ${dir}. Sync supply-network-reference v1.4.0+ with npm run fetch:data.`, { cause: error });
+  });
   const [
     anchors,
     sites,
@@ -117,6 +121,8 @@ export async function loadSupplyRef(rootDir) {
     landCorridors,
     zhNames,
     transferHubs,
+    airFreighterLinks,
+    upstreamDatasets,
   ] = await Promise.all([
     readFile(join(dir, 'anchors.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'sites.json'), 'utf8').then(JSON.parse),
@@ -130,6 +136,8 @@ export async function loadSupplyRef(rootDir) {
       if (error.code !== 'ENOENT') throw error;
       throw new Error(`Missing topology/transfer-hubs.json in ${dir}. Supply-network-reference v1.2.0+ with the topology pack is required.`, { cause: error });
     }),
+    readRequired('topology/air-freighter-links.json'),
+    readRequired('sources/upstream-datasets.json'),
   ]);
 
   let rawDir = null;
@@ -151,6 +159,8 @@ export async function loadSupplyRef(rootDir) {
     landCorridors,
     zhNames,
     transferHubs,
+    airFreighterLinks,
+    upstreamDatasets,
     countriesGeoPath: join(dir, 'geo', 'countries.geojson'),
     rawDir,
   };

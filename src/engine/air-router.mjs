@@ -8,23 +8,8 @@ import {
 import { borderPenalty, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 
-// Active Ukraine conflict airspace avoided by all civil flights by default
-const DEFAULT_CLOSED_BOXES = [
-  { minLon: 23.0, maxLon: 40.0, minLat: 45.2, maxLat: 52.0 },
-];
-
-const AIRWAY_CORRIDORS = [
-  // Black Sea South (Turkey) bypass for Ukraine
-  [[31.0, 41.3]],
-  // Black Sea North / Belarus-Baltic bypass
-  [[39.0, 54.0]],
-  // Middle / Caspian Corridor (bypasses AS_RUSSIA + Ukraine + AS_MIDEAST north)
-  [[77.0, 43.2], [50.2, 40.4], [31.0, 41.3]],
-  // Southern Arabian - Red Sea Corridor (bypasses AS_RUSSIA + Ukraine + AS_MIDEAST conflict boxes)
-  [[64.0, 21.5], [45.0, 24.5], [33.5, 26.8]],
-  // Polar / North Pacific Anchorage Corridor
-  [[165.0, 50.0], [-150.0, 61.2], [-45.0, 67.0]],
-];
+const USER_AIRSPACE_DETOUR = '空域绕飞（估算）';
+const DEFAULT_AIRSPACE_DETOUR = '绕飞乌克兰冲突空域';
 
 export function createAirRouter(graph) {
   const airports = graph.nodes.filter(
@@ -32,16 +17,15 @@ export function createAirRouter(graph) {
   );
   const airportById = new Map(airports.map((a) => [a.id, a]));
   const cargoHubs = airports.filter((a) => a.isHub);
-  const airspaces = (graph.chokepoints?.airspaces ?? []).map((as) => ({
+  const defaultClosed = graph.chokepoints?.defaultClosedAirspaces ?? [];
+  const defaultClosedIds = new Set(defaultClosed.map(({ id }) => id));
+  const airspaces = [...(graph.chokepoints?.airspaces ?? []), ...defaultClosed].map((as) => ({
     ...as,
     compiledPolygons: compilePolygonRings(as.polygons ?? []),
   }));
   const airspaceById = new Map(airspaces.map((a) => [a.id, a]));
-  const defaultClosedAirspaces = graph.chokepoints?.defaultClosedAirspaces ?? [];
-  const defaultClosedPolygons = compilePolygonRings(
-    defaultClosedAirspaces.flatMap((a) => a.polygons ?? [])
-  );
-  const defaultClosedBoxes = defaultClosedAirspaces.flatMap((a) => a.boxes ?? []);
+  const sampledPairs = new Map();
+  const airportAirspaces = new Map();
 
   const airAdj = new Map();
   for (const [u, v, carriers = 1, freighter = 0] of graph.airnet?.edges ?? []) {
@@ -51,23 +35,26 @@ export function createAirRouter(graph) {
     airAdj.get(u).set(v, meta);
     airAdj.get(v).set(u, meta);
   }
-  const hasAirnet = airAdj.size > 0;
-  const gatewayAirports = hasAirnet ? airports.filter((airport) => airAdj.has(airport.id)) : airports;
+  const gatewayAirports = airports.filter((airport) => airAdj.has(airport.id));
 
   function getAirEdge(aId, bId) {
     return airAdj.get(aId)?.get(bId) ?? null;
   }
 
+  function airportAvoided(ap, avoidSet) {
+    return avoidSet.has(ap.id) || avoidSet.has(ap.country);
+  }
+
   function selectGatewayAirports(node, { maxKm = 220, limit = 2, avoidSet, referenceNode = null } = {}) {
     if (node.type === 'airport' || node.type === 'hub_airport') {
-      if (hasAirnet && !airAdj.has(node.id)) return [];
+      if (!airAdj.has(node.id) || airportAvoided(node, avoidSet)) return [];
       return [{ airport: node, drayageKm: 0 }];
     }
     if (node.type === 'country' && node.country) {
       const baseScore = (ap) =>
         (ap.isHub ? 1000 : 0) + (ap.curated ? 300 : 0) + (ap.isMajor ? 100 : 0) + (ap.routeCount ?? 0);
       const inCountry = gatewayAirports
-        .filter((ap) => ap.country === node.country && !avoidSet?.has(ap.id))
+        .filter((ap) => ap.country === node.country && !airportAvoided(ap, avoidSet))
         .sort((a, b) => baseScore(b) - baseScore(a));
       if (inCountry.length) {
         const qualified = inCountry.filter((ap) => ap.isHub || ap.curated || ap.isMajor);
@@ -94,7 +81,7 @@ export function createAirRouter(graph) {
     }
     const candidates = [];
     for (const ap of gatewayAirports) {
-      if (avoidSet?.has(ap.id)) continue;
+      if (airportAvoided(ap, avoidSet)) continue;
       const d = haversineKm(node.lon, node.lat, ap.lon, ap.lat);
       if (d <= maxKm) {
         const routeBonus = Math.min(30, (ap.routeCount ?? 0) * 0.15);
@@ -115,115 +102,62 @@ export function createAirRouter(graph) {
     return (as.boxes ?? []).some((box) => pointInBox(pt, box));
   }
 
-  function pointInDefaultClosed(pt) {
-    if (defaultClosedPolygons.length) return pointInCompiledRings(pt, defaultClosedPolygons);
-    const boxes = defaultClosedBoxes.length ? defaultClosedBoxes : DEFAULT_CLOSED_BOXES;
-    return boxes.some((box) => pointInBox(pt, box));
-  }
-
-  function crossedAirspacesForPoints(pts) {
-    const hit = [];
-    for (const as of airspaces) {
-      if (pts.some((pt) => pointInAirspace(pt, as))) {
-        hit.push(as.id);
-      }
+  function airspacesAtAirport(ap) {
+    if (!airportAirspaces.has(ap.id)) {
+      airportAirspaces.set(ap.id, airspaces
+        .filter((as) => pointInAirspace([ap.lon, ap.lat], as))
+        .map(({ id }) => id));
     }
-    return hit;
+    return airportAirspaces.get(ap.id);
   }
 
-  function pointsCrossRestricted(pts, restrictedAirspaces, includeDefaultClosed) {
-    if (!restrictedAirspaces.length && !includeDefaultClosed) return false;
-    return pts.some(
-      (pt) =>
-        restrictedAirspaces.some((as) => pointInAirspace(pt, as)) ||
-        (includeDefaultClosed && pointInDefaultClosed(pt))
-    );
-  }
-
-  function polylinePoints(waypoints, stepsPerSeg = 10) {
-    const coords = [];
-    let distanceKm = 0;
-    for (let i = 1; i < waypoints.length; i++) {
-      const a = waypoints[i - 1];
-      const b = waypoints[i];
-      distanceKm += haversineKm(a[0], a[1], b[0], b[1]);
-      const seg = greatCirclePoints(a, b, stepsPerSeg);
-      for (let j = 0; j < seg.length; j++) {
-        if (coords.length > 0 && j === 0) continue;
-        coords.push(seg[j]);
+  function sampleAirportPair(from, to) {
+    const reverse = from.id > to.id;
+    const [a, b] = reverse ? [to, from] : [from, to];
+    const key = `${a.id}:${b.id}`;
+    if (!sampledPairs.has(key)) {
+      const directKm = haversineKm(a.lon, a.lat, b.lon, b.lat);
+      const start = [a.lon, a.lat];
+      const end = [b.lon, b.lat];
+      const steps = Math.max(7, Math.ceil(directKm / 100));
+      const points = greatCirclePoints(start, end, steps);
+      const hits = [];
+      for (const as of airspaces) {
+        const contains = (point) => pointInAirspace(point, as);
+        const first = points.findIndex(contains);
+        if (first !== -1) hits.push({ id: as.id, first, last: points.findLastIndex(contains) });
       }
+      sampledPairs.set(key, {
+        directKm,
+        // Keep detection at 100 km spacing even when the display reaches its 120-point cap.
+        coords: steps > 119 ? greatCirclePoints(start, end, 119) : points,
+        forward: hits.toSorted((a, b) => a.first - b.first).map(({ id }) => id),
+        backward: hits.toSorted((a, b) => b.last - a.last).map(({ id }) => id),
+      });
     }
-    return { coords, distanceKm };
+    return { ...sampledPairs.get(key), reverse };
   }
 
   function planAirSegment(fromAp, toAp, avoidSet) {
-    const userBlocked = airspaces.filter((a) => avoidSet.has(a.id));
-    if (
-      userBlocked.some((as) => pointInAirspace([fromAp.lon, fromAp.lat], as)) ||
-      userBlocked.some((as) => pointInAirspace([toAp.lon, toAp.lat], as))
-    ) {
-      return null;
-    }
+    const endpointAirspaces = [...airspacesAtAirport(fromAp), ...airspacesAtAirport(toAp)];
+    if (endpointAirspaces.some((id) => avoidSet.has(id))) return null;
 
-    const endpointsInUkraine =
-      pointInDefaultClosed([fromAp.lon, fromAp.lat]) ||
-      pointInDefaultClosed([toAp.lon, toAp.lat]);
-    const checkDefaultClosed = !endpointsInUkraine;
+    const { directKm, coords, forward, backward, reverse } = sampleAirportPair(fromAp, toAp);
+    const crossed = reverse ? backward : forward;
+    const blocked = crossed.filter((id) => avoidSet.has(id) ||
+      (defaultClosedIds.has(id) && fromAp.country !== toAp.country && !endpointAirspaces.includes(id)));
+    const factor = 1 + blocked.reduce((sum, id) => sum + (airspaceById.get(id).detourFactor - 1), 0);
+    const detourReason = blocked.some((id) => avoidSet.has(id)) ? USER_AIRSPACE_DETOUR
+      : blocked.length ? DEFAULT_AIRSPACE_DETOUR : null;
 
-    const directKm = haversineKm(fromAp.lon, fromAp.lat, toAp.lon, toAp.lat);
-    const gcPts = greatCirclePoints([fromAp.lon, fromAp.lat], [toAp.lon, toAp.lat], 22);
-    const gcCrossed = crossedAirspacesForPoints(gcPts);
-
-    if (!pointsCrossRestricted(gcPts, userBlocked, checkDefaultClosed)) {
-      return {
-        distanceKm: +directKm.toFixed(1),
-        airspaces: gcCrossed,
-        coords: gcPts,
-        detouredAirspace: false,
-        detourReason: null,
-      };
-    }
-
-    const hitUserAvoid = gcCrossed.some((id) => avoidSet.has(id));
-    const hitDefaultClosed = checkDefaultClosed && gcPts.some((pt) => pointInDefaultClosed(pt));
-    const minLon = Math.min(fromAp.lon, toAp.lon) - 12;
-    const maxLon = Math.max(fromAp.lon, toAp.lon) + 12;
-    const flyingWest = toAp.lon < fromAp.lon;
-
-    let best = null;
-    for (const rawCorridor of AIRWAY_CORRIDORS) {
-      const ordered = flyingWest ? rawCorridor : [...rawCorridor].reverse();
-      const wps = ordered.filter(([lon]) => lon >= minLon && lon <= maxLon);
-      if (!wps.length) continue;
-
-      const { coords, distanceKm } = polylinePoints(
-        [[fromAp.lon, fromAp.lat], ...wps, [toAp.lon, toAp.lat]],
-        10
-      );
-      if (distanceKm > Math.min(13800, directKm * 1.42)) continue;
-      if (pointsCrossRestricted(coords, userBlocked, checkDefaultClosed)) continue;
-
-      if (!best || distanceKm < best.distanceKm) {
-        // Cost strategy (annotate-only for default closed airspace):
-        // Permanent Ukraine conflict airspace detours are already priced by the longer
-        // detoured distanceKm in estimateLegMetrics (14.0/1000km & speedKmh=820).
-        // Only ad-hoc user-avoided airspace sets detouredAirspace=true to add the
-        // extra ATC/slot/permit overhead (airwayDetourDays/airwayDetourCost), avoiding
-        // double-counting on baseline flights.
-        best = {
-          distanceKm: +distanceKm.toFixed(1),
-          airspaces: crossedAirspacesForPoints(coords),
-          coords,
-          detouredAirspace: hitUserAvoid,
-          detourReason: hitUserAvoid
-            ? '空中走廊绕飞'
-            : hitDefaultClosed
-              ? '绕飞乌克兰冲突空域'
-              : null,
-        };
-      }
-    }
-    return best;
+    return {
+      distanceKm: +(directKm * factor).toFixed(1),
+      airspaces: crossed.filter((id) => !blocked.includes(id) && !defaultClosedIds.has(id)),
+      coords,
+      reverse,
+      detourReason,
+      ...(blocked.length && { detourEstimated: true, detouredAround: blocked }),
+    };
   }
 
   function buildAirCandidate(
@@ -232,7 +166,7 @@ export function createAirRouter(graph) {
     oa,
     da,
     flightSegments,
-    { includeGeometry, isPrimary, detourReason = null }
+    { includeGeometry, isPrimary, techStop = false }
   ) {
     const legs = [];
     const legOptions = [];
@@ -269,15 +203,18 @@ export function createAirRouter(graph) {
         toName: seg.to.name_zh || seg.to.name_en,
         distanceKm: seg.distanceKm,
         passages: seg.airspaces,
+        ...(seg.detourEstimated && {
+          detourEstimated: true,
+          detouredAround: seg.detouredAround,
+          detourReason: seg.detourReason,
+        }),
         ...(includeGeometry && {
-          geometry: seg.coords ?? greatCirclePoints([seg.from.lon, seg.from.lat], [seg.to.lon, seg.to.lat], 18),
+          geometry: seg.reverse ? seg.coords.toReversed() : seg.coords,
         }),
       });
       legOptions.push({
         isTechStop: Boolean(seg.isTechStop),
         thinRoute: Boolean(seg.thinRoute),
-        airwayDetourDays: seg.detouredAirspace ? 0.25 : 0,
-        airwayDetourCost: seg.detouredAirspace ? 1.6 : 0,
       });
     }
 
@@ -329,11 +266,18 @@ export function createAirRouter(graph) {
     const viaKey = viaHubs.length ? viaHubs.map((h) => h.id).join('+') : 'DIRECT';
     const signature = `air:${oa.airport.id}:${viaKey}:${da.airport.id}`;
 
+    const detouredAround = [...new Set(flightSegments.flatMap((seg) => seg.detouredAround ?? []))];
+    const detourReason = flightSegments.some((seg) => seg.detourReason === USER_AIRSPACE_DETOUR)
+      ? USER_AIRSPACE_DETOUR
+      : detouredAround.length ? DEFAULT_AIRSPACE_DETOUR
+        : techStop ? '安克雷奇技术经停' : null;
+
     const candidate = {
       mode: 'air',
       modeLabel: '空运',
       likelihood: isPrimary ? 'primary' : 'alternative',
       ...(detourReason && { detourReason }),
+      ...(detouredAround.length && { detourEstimated: true, detouredAround }),
       originGateway: { id: oa.airport.id, name: oa.airport.name_zh || oa.airport.name_en, code: oa.airport.code ?? null },
       destGateway: { id: da.airport.id, name: da.airport.name_zh || da.airport.name_en, code: da.airport.code ?? null },
       ...(viaHubs.length === 1 && {
@@ -381,7 +325,7 @@ export function createAirRouter(graph) {
         const directKm = haversineKm(oaCand.airport.lon, oaCand.airport.lat, daCand.airport.lon, daCand.airport.lat);
         if (directKm > 13500) continue;
 
-        const edge = hasAirnet ? getAirEdge(oaCand.airport.id, daCand.airport.id) : { carriers: 2, isFreighter: false };
+        const edge = getAirEdge(oaCand.airport.id, daCand.airport.id);
         if (!edge) continue;
 
         const seg = planAirSegment(oaCand.airport, daCand.airport, avoidSet);
@@ -395,13 +339,10 @@ export function createAirRouter(graph) {
           [{
             from: oaCand.airport,
             to: daCand.airport,
-            distanceKm: seg.distanceKm,
-            airspaces: seg.airspaces,
-            coords: seg.coords,
-            detouredAirspace: seg.detouredAirspace,
+            ...seg,
             thinRoute: edge.carriers === 1 && !edge.isFreighter,
           }],
-          { includeGeometry, isPrimary: results.size === 0, detourReason: seg.detourReason }
+          { includeGeometry, isPrimary: results.size === 0 }
         );
         if (!results.has(candidate.signature)) results.set(candidate.signature, candidate);
       }
@@ -410,10 +351,10 @@ export function createAirRouter(graph) {
     // 2. Trans-Pacific ANC tech-stop for ultra-long-haul freighter routes (> 8,500 km)
     const ancNode = airportById.get('ANC');
     const primaryDirectKm = haversineKm(oa.airport.lon, oa.airport.lat, da.airport.lon, da.airport.lat);
-    if (ancNode && !avoidSet.has('ANC') && primaryDirectKm > 8500) {
+    if (ancNode && !airportAvoided(ancNode, avoidSet) && primaryDirectKm > 8500) {
       for (const oaCand of originAps) {
-        const e1 = hasAirnet ? getAirEdge(oaCand.airport.id, 'ANC') : { carriers: 3, isFreighter: true };
-        const e2 = hasAirnet ? getAirEdge('ANC', da.airport.id) : { carriers: 3, isFreighter: true };
+        const e1 = getAirEdge(oaCand.airport.id, 'ANC');
+        const e2 = getAirEdge('ANC', da.airport.id);
         if (!e1 || !e2) continue;
         const d1 = haversineKm(oaCand.airport.lon, oaCand.airport.lat, ancNode.lon, ancNode.lat);
         const d2 = haversineKm(ancNode.lon, ancNode.lat, da.airport.lon, da.airport.lat);
@@ -432,22 +373,16 @@ export function createAirRouter(graph) {
             {
               from: oaCand.airport,
               to: ancNode,
-              distanceKm: seg1.distanceKm,
-              airspaces: seg1.airspaces,
-              coords: seg1.coords,
-              detouredAirspace: seg1.detouredAirspace,
+              ...seg1,
             },
             {
               from: ancNode,
               to: da.airport,
-              distanceKm: seg2.distanceKm,
-              airspaces: seg2.airspaces,
-              coords: seg2.coords,
-              detouredAirspace: seg2.detouredAirspace,
+              ...seg2,
               isTechStop: true,
             },
           ],
-          { includeGeometry, isPrimary: results.size === 0, detourReason: '安克雷奇技术经停' }
+          { includeGeometry, isPrimary: results.size === 0, techStop: true }
         );
         if (!results.has(candidate.signature)) results.set(candidate.signature, candidate);
       }
@@ -456,15 +391,12 @@ export function createAirRouter(graph) {
     // 3. Real 1-stop hub connections
     const hubOptions = [];
     for (const oaCand of originAps) {
-      const neighbors = hasAirnet ? airAdj.get(oaCand.airport.id) : null;
-      if (hasAirnet && !neighbors) continue;
-      const pool = neighbors
-        ? [...neighbors.keys()].map((id) => airportById.get(id)).filter(Boolean)
-        : cargoHubs;
+      const neighbors = airAdj.get(oaCand.airport.id);
+      const pool = [...neighbors.keys()].map((id) => airportById.get(id)).filter(Boolean);
 
       for (const hub of pool) {
         if (hub.id === oaCand.airport.id || hub.id === da.airport.id) continue;
-        if (avoidSet.has(hub.id)) continue;
+        if (airportAvoided(hub, avoidSet)) continue;
         if (!hub.isHub && (hub.routeCount ?? 0) < 25) continue;
         const originIsMajorHub = Boolean(oaCand.airport.isHub && (oaCand.airport.routeCount ?? 0) >= 25);
         const destIsMajorHub = Boolean(da.airport.isHub && (da.airport.routeCount ?? 0) >= 25);
@@ -477,8 +409,8 @@ export function createAirRouter(graph) {
           if (hub.country === da.airport.country && destIsMajorHub) continue;
         }
 
-        const e1 = hasAirnet ? neighbors.get(hub.id) : { carriers: 2, isFreighter: false };
-        const e2 = hasAirnet ? getAirEdge(hub.id, da.airport.id) : { carriers: 2, isFreighter: false };
+        const e1 = neighbors.get(hub.id);
+        const e2 = getAirEdge(hub.id, da.airport.id);
         if (!e1 || !e2) continue;
 
         const d1 = haversineKm(oaCand.airport.lon, oaCand.airport.lat, hub.lon, hub.lat);
@@ -524,41 +456,35 @@ export function createAirRouter(graph) {
           {
             from: opt.oaCand.airport,
             to: opt.hub,
-            distanceKm: seg1.distanceKm,
-            airspaces: seg1.airspaces,
-            coords: seg1.coords,
-            detouredAirspace: seg1.detouredAirspace,
+            ...seg1,
             thinRoute: opt.e1.carriers === 1 && !opt.e1.isFreighter,
           },
           {
             from: opt.hub,
             to: da.airport,
-            distanceKm: seg2.distanceKm,
-            airspaces: seg2.airspaces,
-            coords: seg2.coords,
-            detouredAirspace: seg2.detouredAirspace,
+            ...seg2,
             thinRoute: opt.e2.carriers === 1 && !opt.e2.isFreighter,
           },
         ],
-        { includeGeometry, isPrimary: results.size === 0, detourReason: seg1.detourReason || seg2.detourReason || null }
+        { includeGeometry, isPrimary: results.size === 0 }
       );
       if (!results.has(candidate.signature)) results.set(candidate.signature, candidate);
     }
 
     // 4. 2-stop hub fallback for remote destinations when no 0-stop or 1-stop exists
-    if (results.size === 0 && hasAirnet) {
+    if (results.size === 0) {
       const twoStopOptions = [];
       const oaNeighbors = airAdj.get(oa.airport.id);
       if (oaNeighbors) {
         for (const h1 of cargoHubs) {
-          if (h1.id === oa.airport.id || h1.id === da.airport.id || avoidSet.has(h1.id)) continue;
+          if (h1.id === oa.airport.id || h1.id === da.airport.id || airportAvoided(h1, avoidSet)) continue;
           const e1 = oaNeighbors.get(h1.id);
           if (!e1) continue;
           const h1Neighbors = airAdj.get(h1.id);
           if (!h1Neighbors) continue;
           for (const [h2Id, e2] of h1Neighbors.entries()) {
             const h2 = airportById.get(h2Id);
-            if (!h2 || h2.id === oa.airport.id || h2.id === da.airport.id || avoidSet.has(h2.id)) continue;
+            if (!h2 || h2.id === oa.airport.id || h2.id === da.airport.id || airportAvoided(h2, avoidSet)) continue;
             if (!h2.isHub && (h2.routeCount ?? 0) < 30) continue;
             const e3 = getAirEdge(h2.id, da.airport.id);
             if (!e3) continue;
@@ -582,11 +508,11 @@ export function createAirRouter(graph) {
           oa,
           da,
           [
-            { from: oa.airport, to: opt.h1, distanceKm: s1.distanceKm, airspaces: s1.airspaces, coords: s1.coords, detouredAirspace: s1.detouredAirspace },
-            { from: opt.h1, to: opt.h2, distanceKm: s2.distanceKm, airspaces: s2.airspaces, coords: s2.coords, detouredAirspace: s2.detouredAirspace },
-            { from: opt.h2, to: da.airport, distanceKm: s3.distanceKm, airspaces: s3.airspaces, coords: s3.coords, detouredAirspace: s3.detouredAirspace },
+            { from: oa.airport, to: opt.h1, ...s1 },
+            { from: opt.h1, to: opt.h2, ...s2 },
+            { from: opt.h2, to: da.airport, ...s3 },
           ],
-          { includeGeometry, isPrimary: true, detourReason: s1.detourReason || s2.detourReason || s3.detourReason || null }
+          { includeGeometry, isPrimary: true }
         );
         results.set(candidate.signature, candidate);
         break;

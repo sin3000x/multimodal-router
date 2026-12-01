@@ -9,6 +9,7 @@ import { createRouter } from '../src/engine/router.mjs';
 import { createRoadRouter } from '../src/engine/road-router.mjs';
 import { createSeaRouter } from '../src/engine/sea-router.mjs';
 import { createAirRouter } from '../src/engine/air-router.mjs';
+import { compilePolygonRings, haversineKm, pointInBox, pointInCompiledRings } from '../src/engine/geo.mjs';
 import { estimateLegMetrics, MODE_PROFILES } from '../src/engine/cost-model.mjs';
 import {
   SEA_AIR_MAX_ACTUAL_DETOUR_RATIO,
@@ -250,7 +251,7 @@ test('Trans-Pacific CNSZX -> MXMEX crosses antimeridian cleanly and offers Panam
   );
 });
 
-test('Airspace avoidance on AS_RUSSIA produces non-Russian hub routing for SZX -> AMS', () => {
+test('AS_RUSSIA avoidance retains the SZX -> AMS nonstop with an estimated detour', () => {
   const res = router.findRoutes({
     from: 'SZX',
     to: 'AMS',
@@ -259,7 +260,8 @@ test('Airspace avoidance on AS_RUSSIA produces non-Russian hub routing for SZX -
     maxRoutes: 6,
   });
 
-  assert.ok(res.routes.length >= 1, 'should find air detour avoiding Russian airspace');
+  const nonstop = res.routes.find((route) => route.signature === 'air:SZX:DIRECT:AMS');
+  assert.equal(nonstop?.detourEstimated, true);
   for (const r of res.routes) {
     assert.ok(
       !r.chokepoints.some((c) => c.id === 'AS_RUSSIA'),
@@ -483,7 +485,7 @@ test('Air gateways skip airports without scheduled routes before ranking candida
   assert.ok(routes.some((route) => route.originGateway.id === 'YYZ'));
 });
 
-test('Real airnet prevents fake intercontinental non-stops, avoids Ukraine by default, and models ANC tech-stop & corridor detours', () => {
+test('Real airnet prevents fake nonstops and supports airspace estimation and ANC tech-stops', () => {
   // No fake non-stop to Entebbe (Uganda) or Bogota (Colombia)
   const klaAir = router.findRoutes({ from: 'CNSZX', to: 'UGKLA', modes: ['air'], maxRoutes: 6 }).routes;
   assert.ok(klaAir.length >= 1);
@@ -494,26 +496,20 @@ test('Real airnet prevents fake intercontinental non-stops, avoids Ukraine by de
   assert.ok(bogAir.length >= 1);
   assert.ok(bogAir.every((r) => r.legs.filter((l) => l.mode === 'air').length >= 2), 'CNSZX -> COBOG should require transfer');
 
-  // Real non-stop preserved for CNSZX -> NLAMS and avoids Ukraine conflict box by default
-  const amsAir = router.findRoutes({ from: 'CNSZX', to: 'NLAMS', modes: ['air'], includeGeometry: true, maxRoutes: 6 }).routes;
+  const amsAir = router.findRoutes({ from: 'CNSZX', to: 'NLAMS', modes: ['air'], maxRoutes: 6 }).routes;
   assert.ok(amsAir.some((r) => r.legs.filter((l) => l.mode === 'air').length === 1));
-  const ukraineBox = (lon, lat) => lon >= 23.0 && lon <= 40.0 && lat >= 45.2 && lat <= 52.0;
-  for (const leg of amsAir[0].legs.filter((l) => l.mode === 'air')) {
-    assert.ok(!leg.geometry.some(([lon, lat]) => ukraineBox(lon, lat)), 'baseline air should avoid Ukraine conflict zone');
-  }
 
-  // AS_RUSSIA avoidance produces in-flight corridor detour with higher distance/days
   const amsAvoidRu = router.findRoutes({ from: 'CNSZX', to: 'NLAMS', modes: ['air'], avoid: ['AS_RUSSIA'], maxRoutes: 6 }).routes;
   assert.ok(amsAvoidRu.length >= 1);
   assert.ok(amsAvoidRu.every((r) => !r.chokepoints.some((c) => c.id === 'AS_RUSSIA')));
   assert.ok(amsAvoidRu[0].metrics.distanceKm > amsAir[0].metrics.distanceKm);
 
-  // Refined AS_MIDEAST still allows routing via southern Arabian-Red Sea corridor to Cairo
+  // Middle East airspace is omitted from exposed chokepoints when avoided.
   const caiAvoidMe = router.findRoutes({ from: 'CNSZX', to: 'EGCAI', modes: ['air'], avoid: ['AS_MIDEAST'], maxRoutes: 6 }).routes;
   assert.ok(caiAvoidMe.length >= 1);
   assert.ok(caiAvoidMe.every((r) => !r.chokepoints.some((c) => c.id === 'AS_MIDEAST')));
 
-  // Avoiding both AS_MIDEAST and AS_GULF forces routing around the entire Arabian Peninsula
+  // Excluding both airspaces from reported exposure still allows Cairo routes.
   const caiAvoidBoth = router.findRoutes({ from: 'CNSZX', to: 'EGCAI', modes: ['air'], avoid: ['AS_MIDEAST', 'AS_GULF'], maxRoutes: 6 }).routes;
   assert.ok(caiAvoidBoth.length >= 1);
   assert.ok(caiAvoidBoth.every((r) => !r.chokepoints.some((c) => c.id === 'AS_MIDEAST' || c.id === 'AS_GULF')));
@@ -599,17 +595,93 @@ test('Regional origin airports can connect 1-stop via domestic hubs without regr
   );
 });
 
-test('Default Ukraine airspace detour sets detourReason while user AS_RUSSIA avoid preserves corridor label', () => {
-  const wawDxb = router.findRoutes({ from: 'WAW', to: 'DXB', modes: ['air'], maxRoutes: 6 });
-  const direct = wawDxb.routes.find((r) => r.signature === 'air:WAW:DIRECT:DXB');
-  assert.ok(direct, 'expected WAW -> DXB direct flight');
-  assert.equal(direct.detourReason, '绕飞乌克兰冲突空域');
+test('Default Ukraine and user avoidance estimate airborne distance with additive factors', () => {
+  const nonstop = (from, to, avoid = []) => router.findRoutes({
+    from, to, modes: ['air'], avoid, includeGeometry: true,
+  }).routes.find((route) => route.signature === `air:${from}:DIRECT:${to}`);
+
+  const baseline = nonstop('WAW', 'DXB');
+  const disrupted = nonstop('WAW', 'DXB', ['AS_RUSSIA']);
+  const directKm = (a, b) => haversineKm(a.lon, a.lat, b.lon, b.lat);
+  const wawDxbKm = directKm(router.resolveNode('WAW'), router.resolveNode('DXB'));
+  assert.equal(baseline.detourReason, '绕飞乌克兰冲突空域');
+  assert.deepEqual(baseline.detouredAround, ['AS_UKRAINE']);
+  assert.equal(baseline.legs[0].distanceKm, +(wawDxbKm * 1.05).toFixed(1));
+  assert.equal(disrupted.detourEstimated, true);
+  assert.equal(disrupted.detourReason, '空域绕飞（估算）');
+  assert.deepEqual(disrupted.detouredAround, ['AS_UKRAINE', 'AS_RUSSIA']);
+  assert.equal(disrupted.legs[0].distanceKm, +(wawDxbKm * 1.20).toFixed(1));
+  assert.deepEqual(disrupted.legs[0].geometry, baseline.legs[0].geometry);
 
   for (const [from, to] of [['FRA', 'PVG'], ['HND', 'LHR']]) {
-    const res = router.findRoutes({ from, to, modes: ['air'], avoid: ['AS_RUSSIA'], maxRoutes: 6 });
-    const directDetour = res.routes.find((r) => r.signature === `air:${from}:DIRECT:${to}`);
-    assert.ok(directDetour, `expected ${from} -> ${to} direct corridor detour`);
-    assert.equal(directDetour.detourReason, '空中走廊绕飞');
+    assert.equal(nonstop(from, to, ['AS_RUSSIA'])?.detourReason, '空域绕飞（估算）');
+  }
+  for (const [from, to] of [['ARN', 'IST'], ['GDN', 'IST'], ['DXB', 'KRK']]) {
+    assert.ok(nonstop(from, to), `expected ${from} -> ${to} nonstop`);
+  }
+
+  const domestic = nonstop('AER', 'SVO');
+  assert.ok(domestic);
+  assert.equal(domestic.detourReason, undefined);
+  assert.equal(domestic.legs[0].distanceKm,
+    +directKm(router.resolveNode('AER'), router.resolveNode('SVO')).toFixed(1));
+
+  for (const id of ['WAW', 'DXB', 'PL', 'AE']) {
+    assert.equal(router.findRoutes({ from: 'WAW', to: 'DXB', modes: ['air'], avoid: [id] }).routes.length, 0);
+  }
+});
+
+test('Airspace passages follow first encounter in each direction of a cached airport pair', () => {
+  const from = { id: 'AAA', type: 'airport', country: 'AA', lon: 0, lat: 0 };
+  const to = { id: 'BBB', type: 'airport', country: 'BB', lon: 12, lat: 0 };
+  const space = (id, ...bounds) => ({
+    id, detourFactor: 1.1,
+    boxes: bounds.map(([minLon, maxLon]) => ({ minLon, maxLon, minLat: -1, maxLat: 1 })),
+  });
+  const routeAir = createAirRouter({
+    nodes: [from, to],
+    airnet: { edges: [['AAA', 'BBB']] },
+    chokepoints: { airspaces: [space('C', [9, 10]), space('B', [4, 5]), space('A', [2, 3], [7, 8])] },
+  });
+  const [forward] = routeAir(from, to, { includeGeometry: true });
+  const [backward] = routeAir(to, from, { includeGeometry: true });
+  assert.deepEqual(forward.legs[0].passages, ['A', 'B', 'C']);
+  assert.deepEqual(backward.legs[0].passages, ['C', 'A', 'B']);
+  assert.deepEqual(forward.nodeSequence, ['AAA', 'A', 'B', 'C', 'BBB']);
+  assert.deepEqual(backward.legs[0].geometry, forward.legs[0].geometry.toReversed());
+});
+
+test('Every airnet edge yields a nonstop exactly when its endpoints and range permit it', (t) => {
+  const routeAir = createAirRouter(graph);
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  const scenarios = [[], ['AS_RUSSIA'], ['AS_MIDEAST', 'AS_GULF']];
+  for (const ids of scenarios) {
+    const avoidSet = new Set(ids);
+    const restricted = graph.chokepoints.airspaces
+      .filter(({ id }) => avoidSet.has(id))
+      .map((as) => ({ ...as, rings: compilePolygonRings(as.polygons ?? []) }));
+    const excludedAirports = new Set(graph.nodes.filter(({ id, country, lon, lat }) =>
+      avoidSet.has(id) || avoidSet.has(country) || restricted.some(({ rings, boxes }) =>
+        rings.length ? pointInCompiledRings([lon, lat], rings) : boxes.some((box) => pointInBox([lon, lat], box))
+      )
+    ).map(({ id }) => id));
+
+    let eligible = 0;
+    for (const [u, v] of graph.airnet.edges) {
+      const from = nodes.get(u);
+      const to = nodes.get(v);
+      const expected = !excludedAirports.has(u) && !excludedAirports.has(v) &&
+        haversineKm(from.lon, from.lat, to.lon, to.lat) <= 13500;
+      eligible += Number(expected);
+      for (const [a, b] of [[from, to], [to, from]]) {
+        const routes = routeAir(a, b, { avoidSet });
+        assert.equal(routes.some((route) => route.signature === `air:${a.id}:DIRECT:${b.id}`),
+          expected, `${a.id} -> ${b.id}, avoid=${ids.join(',')}`);
+        assert.ok(routes.every((route) => route.chokepoints.every(({ id }) => !avoidSet.has(id))),
+          `${a.id} -> ${b.id} exposes an avoided airspace`);
+      }
+    }
+    t.diagnostic(`${ids.join('+') || 'baseline'}: ${eligible} eligible of ${graph.airnet.edges.length} edges, 0 missing`);
   }
 });
 
