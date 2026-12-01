@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { offsetPolyline, segmentsInsideRings } from '../public/map-geometry.js';
+import { offsetPolyline, ringsLabelPoint, segmentsInsideRings } from '../public/map-geometry.js';
 
 test('offsetPolyline uses the screen left normal and averages directions at corners', () => {
   // With y increasing down the screen, left of east is up (negative y).
@@ -32,6 +32,16 @@ function rectangle(minMx, maxMx, minMy, maxMy) {
 }
 
 const square = rectangle(0.3, 0.6, 0.3, 0.6);
+
+test('ringsLabelPoint uses the center of the largest bounding box', () => {
+  const wide = rectangle(0, 0.75, 0, 0.125);
+  const largest = rectangle(0.75, 1.25, 0.25, 0.75);
+  assert.deepEqual(ringsLabelPoint([wide, largest, square]), [1, 0.5]);
+});
+
+test('ringsLabelPoint returns null for no rings', () => {
+  assert.equal(ringsLabelPoint([]), null);
+});
 
 function near(point, expected) {
   assert.ok(point.every((value, axis) => Math.abs(value - expected[axis]) < 1e-3),

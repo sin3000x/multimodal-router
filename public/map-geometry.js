@@ -27,6 +27,19 @@ export function offsetPolyline(points, px) {
   });
 }
 
+export function ringsLabelPoint(rings) {
+  let largestArea = -Infinity;
+  let label = null;
+  for (const { minMx, maxMx, minMy, maxMy } of rings) {
+    const area = (maxMx - minMx) * (maxMy - minMy);
+    if (area > largestArea) {
+      largestArea = area;
+      label = [(minMx + maxMx) / 2, (minMy + maxMy) / 2];
+    }
+  }
+  return label;
+}
+
 const EPSILON = 1e-12;
 
 function inRing(x, y, ring) {

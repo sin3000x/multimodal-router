@@ -10,7 +10,8 @@ import {
   formatDeltaKm,
   formatCostMultiplier,
 } from './compare-model.js';
-import { offsetPolyline, segmentsInsideRings } from './map-geometry.js';
+import { airspaceStates } from './airspace-view.js';
+import { offsetPolyline, ringsLabelPoint, segmentsInsideRings } from './map-geometry.js';
 import { DETOUR_OFFSET_PX, GRAPH_MAX_ZOOM, GRAPH_ZOOM_INPUT, ROUTE_MAX_ZOOM, getLegStrokeStyle } from './map-config.js';
 
 const KEY_AVOID_IDS = new Set([
@@ -72,6 +73,8 @@ let querySequence = 0;
 let compareModel = null;
 let compareTab = 'summary';
 let compareLayer = 'both';
+let routeAvoidIds = [];
+let routeAirspaceGeometry = new Map();
 let avoidedAirspaceRings = new Map();
 let blockedLegSegments = new WeakMap();
 let compareCollapsed = false;
@@ -156,7 +159,7 @@ async function fetchJson(url, options) {
   return data;
 }
 
-function getCssTokens() {
+function getCssTokens(forRouteView) {
   const s = getComputedStyle(document.documentElement);
   const get = (name, fallback) => s.getPropertyValue(name).trim() || fallback;
   return {
@@ -169,6 +172,7 @@ function getCssTokens() {
     labelBorder: get('--map-label-border', '#94a3b8'),
     baseline: get('--compare-baseline', '#dc2626'),
     danger: get('--danger', '#dc2626'),
+    ...(forRouteView && { muted: get('--muted', '#475569') }),
     modes: {
       sea: get('--sea', '#0284c7'),
       air: get('--air', '#7c3aed'),
@@ -317,7 +321,9 @@ function fitRoutesToView(routes) {
 
   for (const route of routes) {
     for (const leg of route.legs || []) includePath(unwrapMxs(leg.geometry || []));
-    for (const wp of route.waypoints || []) includePath([[lonToMx(wp.lon), latToMy(wp.lat)]]);
+  }
+  for (const endpoint of [currentEndpoints.origin, currentEndpoints.destination]) {
+    if (endpoint) includePath([[lonToMx(endpoint.lon), latToMy(endpoint.lat)]]);
   }
   if (!longitudeRanges.length) return;
 
@@ -619,6 +625,33 @@ function drawPolygonRings(ctx, rings, width, height, fill = false) {
   }
 }
 
+function drawRouteAirspaces(ctx, tokens, width, height, route) {
+  ctx.save();
+  for (const [id, state] of airspaceStates(routeAvoidIds, route)) {
+    const geometry = routeAirspaceGeometry.get(id);
+    if (!geometry?.rings.length) continue;
+    ctx.fillStyle = state === 'avoided' ? tokens.danger : tokens.muted;
+    ctx.globalAlpha = state === 'avoided' ? 0.16 : 0.07;
+    // Fill the FIR rings together so shared boundaries have no separate strokes.
+    ctx.beginPath();
+    for (const { points, minMx, maxMx, minMy, maxMy } of geometry.rings) {
+      const [, top] = projectRaw(0, minMy, width, height);
+      const [, bottom] = projectRaw(0, maxMy, width, height);
+      if (top > height || bottom < 0) continue;
+      for (const offset of visibleWorldOffsets(minMx, maxMx)) {
+        points.forEach(([mx, my], index) => {
+          const [x, y] = projectRaw(mx + offset, my, width, height);
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+      }
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function mercatorBounds(points) {
   const xs = points.map(([mx]) => mx);
   const ys = points.map(([, my]) => my);
@@ -890,7 +923,7 @@ function drawWorldMap(routes, highlightedId) {
   if (!m) return;
   const { canvas, cssW, cssH, dpr } = m;
   const ctx = canvas.getContext('2d');
-  const tokens = getCssTokens();
+  const tokens = getCssTokens(view === routeView);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
@@ -955,8 +988,10 @@ function drawWorldMap(routes, highlightedId) {
     return;
   }
 
-  // Draw hovered routes last and use the same projected paths for hit testing.
   const activeRoute = routes.find((r) => r.routeId === highlightedId) ?? routes[0];
+  drawRouteAirspaces(ctx, tokens, cssW, cssH, activeRoute);
+
+  // Draw hovered routes last and use the same projected paths for hit testing.
   const pairedId = activeRoute?.pairedRouteId ?? null;
   const priority = (route) => {
     if (hoveredLeg?.route === route) return 3;
@@ -1050,8 +1085,9 @@ function drawWorldMap(routes, highlightedId) {
     : (tokens.modes[activeRoute?.mode] || tokens.modes.sea);
   renderedMarkers = [];
   for (const wp of waypoints) {
-    const mxCopy = nearestCopyMx(lonToMx(wp.lon));
-    const [x, y] = projectRaw(mxCopy, latToMy(wp.lat), cssW, cssH);
+    const label = wp.type === 'airspace' ? routeAirspaceGeometry.get(wp.id)?.label : null;
+    const [mx, my] = label ?? [lonToMx(wp.lon), latToMy(wp.lat)];
+    const [x, y] = projectRaw(nearestCopyMx(mx), my, cssW, cssH);
     const isBlocked = Boolean(compareModel?.avoidSet.has(wp.id));
     const radius = isBlocked || wp.role === 'origin' || wp.role === 'destination' ? 8 : 6;
     renderedMarkers.push({ wp, x, y, radius });
@@ -2878,13 +2914,26 @@ async function runQuery() {
   const affectedAirspaces = new Set((data.affected ?? []).flatMap((route) =>
     route.legs.flatMap((leg) => leg.mode === 'air' ? (leg.passages ?? []).filter((id) => avoidedIds.has(id)) : [])
   ));
-  // The avoid picker and graph view already share this request. Route highlights also need it
-  // when the graph view has never been opened.
-  const catalog = affectedAirspaces.size ? await loadGraphNodeCatalog().catch(() => null) : null;
+  const airspaceIds = new Set(airspaceStates(avoid).keys());
+  for (const routes of [data.routes, data.viaRoutes, data.baseline, data.affected, data.alternatives, data.landSubstitutions]) {
+    for (const route of routes ?? []) {
+      for (const id of airspaceStates([], route).keys()) airspaceIds.add(id);
+    }
+  }
+  const catalog = airspaceIds.size || affectedAirspaces.size
+    ? await loadGraphNodeCatalog().catch(() => null)
+    : null;
   if (queryId !== querySequence) return;
-  avoidedAirspaceRings = new Map((catalog?.nodes ?? [])
-    .filter((node) => affectedAirspaces.has(node.id))
-    .map((node) => [node.id, getCompiledRings(graphNodeById.get(node.id) ?? node)]));
+  routeAvoidIds = avoid;
+  routeAirspaceGeometry = new Map();
+  avoidedAirspaceRings = new Map();
+  for (const node of catalog?.nodes ?? []) {
+    const { id } = node;
+    if (!airspaceIds.has(id) && !affectedAirspaces.has(id)) continue;
+    const rings = getCompiledRings(graphNodeById.get(id) ?? node);
+    if (airspaceIds.has(id)) routeAirspaceGeometry.set(id, { rings, label: ringsLabelPoint(rings) });
+    if (affectedAirspaces.has(id)) avoidedAirspaceRings.set(id, rings);
+  }
   blockedLegSegments = new WeakMap();
   currentEndpoints = { origin: data.origin, destination: data.destination };
   avoidPicker.excludeEndpoints(data.origin, data.destination);
