@@ -137,7 +137,9 @@ export async function loadSupplyRef(rootDir) {
       throw new Error(`Missing topology/transfer-hubs.json in ${dir}. Supply-network-reference v1.2.0+ with the topology pack is required.`, { cause: error });
     }),
     readRequired('topology/air-freighter-links.json'),
-    readRequired('sources/upstream-datasets.json'),
+    readFile(join(dir, 'sources', 'upstream-datasets.json'), 'utf8')
+      .then(JSON.parse)
+      .catch((error) => (error.code === 'ENOENT' ? [] : Promise.reject(error))),
   ]);
 
   let rawDir = null;

@@ -14,6 +14,8 @@ LOG_WRITER_ERROR="$VAR_DIR/multimodal-router.log-writer.err"
 LOG_WRITER="$SCRIPT_DIR/rotate-service-log.mjs"
 CACHE_DB="$VAR_DIR/route-cache.sqlite"
 ENTRY_FILE="$ROOT_DIR/src/server.mjs"
+FETCH_FILE="$ROOT_DIR/scripts/fetch-datasets.mjs"
+BUILD_GRAPH_FILE="$ROOT_DIR/scripts/build-graph.mjs"
 PRECOMPUTE_FILE="$ROOT_DIR/scripts/precompute.mjs"
 
 DEFAULT_HOST="${HOST:-0.0.0.0}"
@@ -247,9 +249,7 @@ cmd_restart() {
   cmd_start
 }
 
-cmd_rebuild() {
-  require_node
-  parse_common_args "$@"
+run_rebuild_cycle() {
   load_saved_env
   local next_host="${ARG_HOST:-${SAVED_HOST:-$DEFAULT_HOST}}"
   local next_port="${ARG_PORT:-${SAVED_PORT:-$DEFAULT_PORT}}"
@@ -268,6 +268,90 @@ cmd_rebuild() {
   ARG_HOST="$next_host"
   ARG_PORT="$next_port"
   cmd_start
+}
+
+cmd_rebuild() {
+  require_node
+  parse_common_args "$@"
+  run_rebuild_cycle
+}
+
+cmd_update() {
+  require_node
+  parse_common_args "$@"
+
+  local build_graph=0
+  local force_fetch=0
+  local packs_arg=""
+  local version_arg="${SUPPLY_REF_VERSION:-latest}"
+  local i=0
+  while [[ $i -lt ${#REMAINING_ARGS[@]} ]]; do
+    local arg="${REMAINING_ARGS[$i]}"
+    case "$arg" in
+      --build-graph)
+        build_graph=1
+        ;;
+      --force)
+        force_fetch=1
+        ;;
+      --packs)
+        i=$((i + 1))
+        [[ $i -ge ${#REMAINING_ARGS[@]} ]] && { echo "Error: --packs requires a value" >&2; exit 1; }
+        packs_arg="${REMAINING_ARGS[$i]}"
+        ;;
+      --packs=*)
+        packs_arg="${arg#*=}"
+        ;;
+      --version)
+        i=$((i + 1))
+        [[ $i -ge ${#REMAINING_ARGS[@]} ]] && { echo "Error: --version requires a value" >&2; exit 1; }
+        version_arg="${REMAINING_ARGS[$i]}"
+        ;;
+      --version=*)
+        version_arg="${arg#*=}"
+        ;;
+      *)
+        echo "Error: unknown option for update: $arg" >&2
+        usage >&2
+        exit 1
+        ;;
+    esac
+    i=$((i + 1))
+  done
+
+  local fetch_args=()
+  if [[ -n "$packs_arg" ]]; then
+    fetch_args+=(--packs "$packs_arg")
+  elif [[ -z "${SUPPLY_REF_PACKS:-}" && "$build_graph" -eq 0 ]]; then
+    fetch_args+=(--packs "core,topology")
+  fi
+  if [[ "$force_fetch" -eq 1 ]]; then
+    fetch_args+=(--force)
+  fi
+
+  echo "Syncing remote datasets ($FETCH_FILE) ..."
+  (
+    cd "$ROOT_DIR"
+    export NODE_USE_ENV_PROXY=1
+    if [[ -n "$version_arg" ]]; then
+      export SUPPLY_REF_VERSION="$version_arg"
+    fi
+    if [[ ${#fetch_args[@]} -gt 0 ]]; then
+      "$NODE_BIN" "$FETCH_FILE" "${fetch_args[@]}"
+    else
+      "$NODE_BIN" "$FETCH_FILE"
+    fi
+  )
+
+  if [[ "$build_graph" -eq 1 ]]; then
+    echo "Building graph ($BUILD_GRAPH_FILE) ..."
+    (
+      cd "$ROOT_DIR"
+      "$NODE_BIN" "$BUILD_GRAPH_FILE"
+    )
+  fi
+
+  run_rebuild_cycle
 }
 
 cmd_status() {
@@ -307,19 +391,26 @@ cmd_logs() {
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") <start|stop|restart|rebuild|status|logs> [options]
+Usage: $(basename "$0") <start|stop|restart|rebuild|update|status|logs> [options]
 
 Commands:
   start           Start service in background (nohup + PID file)
   stop            Stop running service gracefully
   restart         Restart service (preserves previous host/port unless overridden)
   rebuild         Stop service, clear SQLite cache, re-run precompute, and start
+  update          Sync remote datasets (and optionally build graph), then rebuild
   status          Show process and /health status
   logs [N|-f]     Show last N log lines (default 50) or follow across rotation
 
-Options (for start / restart / rebuild / status):
+Options (for start / restart / rebuild / update / status):
   -H, --host <ip>     Bind address (default: 0.0.0.0)
   -p, --port <port>   Listen port (default: 4180)
+
+Options (for update):
+  --packs <list>      Comma-separated reference packs (default: core,topology; or full packs with --build-graph)
+  --version <ver>     Reference release version to sync (default: latest; or SUPPLY_REF_VERSION)
+  --force             Force re-download even if local datasets match
+  --build-graph       Also run build-graph.mjs before stopping and rebuilding
 
 Environment variables:
   HOST            Default bind address if --host is omitted (default: 0.0.0.0)
@@ -327,6 +418,8 @@ Environment variables:
   NODE_BIN        Path to node binary (default: auto-detected from PATH)
   SERVICE_LOG_MAX_BYTES  Rotate the active log at this size (default: 10485760)
   SERVICE_LOG_ARCHIVES   Rotated files to keep (default: 5)
+  SUPPLY_REF_VERSION     Default reference release version for update
+  SUPPLY_REF_PACKS       Default reference packs for update
 EOF
 }
 
@@ -338,6 +431,7 @@ main() {
     stop)    cmd_stop "$@" ;;
     restart) cmd_restart "$@" ;;
     rebuild) cmd_rebuild "$@" ;;
+    update)  cmd_update "$@" ;;
     status)  cmd_status "$@" ;;
     logs)    cmd_logs "$@" ;;
     -h|--help|"") usage; [[ -n "$cmd" ]] && exit 0 || exit 1 ;;

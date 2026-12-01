@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { syncSupplyNetworkRef } from '../scripts/fetch-datasets.mjs';
+import { syncSupplyNetworkRef, resolveLatestReleaseVersion } from '../scripts/fetch-datasets.mjs';
+import { loadSupplyRef } from '../src/lib/supply-ref.mjs';
 
 const version = 'v1.3.1';
 const unpublishedRawPayload = 'fixture unpublished ports.geojson\n';
@@ -115,4 +116,63 @@ test('fetch stops on corrupt, missing or unlisted payloads and preserves the ins
       assert.equal(await readFile(join(options.targetDir, 'anchors.json'), 'utf8'), 'previous install');
     });
   }
+});
+
+test('loadSupplyRef works with core and topology packs only (without geo-raw upstream-datasets.json)', async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), 'mmr-ref-light-'));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await mkdir(join(scratch, 'topology'), { recursive: true });
+  await mkdir(join(scratch, 'i18n'), { recursive: true });
+  await mkdir(join(scratch, 'geo'), { recursive: true });
+  await Promise.all([
+    writeFile(join(scratch, 'anchors.json'), '[]'),
+    writeFile(join(scratch, 'sites.json'), '[]'),
+    writeFile(join(scratch, 'lanes.json'), '[]'),
+    writeFile(join(scratch, 'manifest.json'), JSON.stringify({ version: '1.4.0', files: {} })),
+    writeFile(join(scratch, 'topology', 'transfer-hubs.json'), '{}'),
+    writeFile(join(scratch, 'topology', 'air-freighter-links.json'), '[]'),
+  ]);
+
+  const prevRefDir = process.env.SUPPLY_REF_DIR;
+  process.env.SUPPLY_REF_DIR = scratch;
+  try {
+    const ref = await loadSupplyRef(scratch);
+    assert.deepEqual(ref.upstreamDatasets, []);
+    assert.deepEqual(ref.airFreighterLinks, []);
+  } finally {
+    if (prevRefDir === undefined) delete process.env.SUPPLY_REF_DIR;
+    else process.env.SUPPLY_REF_DIR = prevRefDir;
+  }
+});
+
+test('resolveLatestReleaseVersion resolves tag from GitHub redirect and API fallback', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/releases/latest')) {
+      const res = new Response('', { status: 200 });
+      Object.defineProperty(res, 'url', {
+        value: 'https://github.com/sin3000x/supply-network-reference/releases/tag/v1.5.0',
+      });
+      return res;
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  });
+  assert.equal(await resolveLatestReleaseVersion('sin3000x/supply-network-reference'), 'v1.5.0');
+});
+
+test('syncSupplyNetworkRef resolves version="latest" before downloading assets', async (t) => {
+  const options = await mockRelease(t);
+  const origFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).endsWith('/releases/latest')) {
+      const res = new Response('', { status: 200 });
+      Object.defineProperty(res, 'url', {
+        value: `https://github.com/sin3000x/supply-network-reference/releases/tag/${version}`,
+      });
+      return res;
+    }
+    return origFetch(url, init);
+  });
+
+  await syncSupplyNetworkRef({ ...options, version: 'latest', packs: ['core', 'topology'] });
+  assert.equal(await readFile(join(options.targetDir, 'anchors.json'), 'utf8'), contents('anchors.json'));
 });

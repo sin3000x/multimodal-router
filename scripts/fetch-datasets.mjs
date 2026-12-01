@@ -33,6 +33,67 @@ function parsePacks() {
   return input ? input.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_REF_PACKS;
 }
 
+function parseVersion() {
+  if (process.argv.includes('--latest')) return 'latest';
+  const idx = process.argv.indexOf('--version');
+  if (idx !== -1 && process.argv[idx + 1]) return process.argv[idx + 1];
+  const eq = process.argv.find((arg) => arg.startsWith('--version='));
+  if (eq) return eq.slice('--version='.length);
+  return DEFAULT_REF_VERSION;
+}
+
+export async function resolveLatestReleaseVersion(repo = DEFAULT_REF_REPO) {
+  const latestUrl = `https://github.com/${repo}/releases/latest`;
+  try {
+    const response = await fetch(latestUrl, {
+      headers: { 'user-agent': 'multimodal-router/1.0' },
+      redirect: 'follow',
+    });
+    if (response.ok) {
+      const match = response.url.match(/\/releases\/tag\/(v\d+\.\d+\.\d+)(?:[/?#]|$)/);
+      if (match) {
+        console.log(`[latest] ${repo} -> ${match[1]}`);
+        return match[1];
+      }
+    }
+  } catch {
+    // Fall back to GitHub API or authenticated GitHub CLI.
+  }
+
+  try {
+    const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
+    const response = await fetch(apiUrl, {
+      headers: {
+        'user-agent': 'multimodal-router/1.0',
+        accept: 'application/vnd.github+json',
+      },
+    });
+    if (response.ok) {
+      const data = await response.json();
+      const tag = String(data?.tag_name ?? '').trim();
+      if (/^v\d+\.\d+\.\d+$/.test(tag)) {
+        console.log(`[latest] ${repo} -> ${tag}`);
+        return tag;
+      }
+    }
+  } catch {
+    // Fall back to authenticated GitHub CLI for private releases.
+  }
+
+  try {
+    const { stdout } = await execFileAsync('gh', ['release', 'view', '-R', repo, '--json', 'tagName', '-q', '.tagName']);
+    const tag = stdout.trim();
+    if (/^v\d+\.\d+\.\d+$/.test(tag)) {
+      console.log(`[latest] ${repo} -> ${tag}`);
+      return tag;
+    }
+  } catch {
+    // Handled below.
+  }
+
+  throw new Error(`Failed to resolve latest release version for ${repo}`);
+}
+
 function packsForPath(path) {
   if (path === 'LICENSE' || path === 'NOTICE') return ['core', 'topology', 'geo-raw'];
   if (/^(topology|i18n|geo)\//.test(path)) return ['topology'];
@@ -212,6 +273,9 @@ export async function syncSupplyNetworkRef({
   if (!packs.length || packs.some((pack) => !SUPPORTED_REF_PACKS.includes(pack)) || new Set(packs).size !== packs.length) {
     throw new Error(`Invalid reference packs: ${packs.join(',')}`);
   }
+  if (version === 'latest') {
+    version = await resolveLatestReleaseVersion(repo);
+  }
   if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error(`Invalid reference version: ${version}`);
 
   if (!force) {
@@ -304,7 +368,11 @@ export async function syncSupplyNetworkRef({
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   try {
-    await syncSupplyNetworkRef({ force: process.argv.includes('--force'), packs: parsePacks() });
+    await syncSupplyNetworkRef({
+      force: process.argv.includes('--force'),
+      packs: parsePacks(),
+      version: parseVersion(),
+    });
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

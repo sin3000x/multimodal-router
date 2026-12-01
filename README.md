@@ -61,12 +61,14 @@ npm test
 通过 [scripts/service.sh](scripts/service.sh) 管理后台服务（默认监听 `0.0.0.0:4180`）：
 
 ```bash
-npm run service:start    # 启动后台服务
-npm run service:stop     # 停止后台服务
-npm run service:restart  # 普通重启（保留已有 SQLite 缓存，适合前端或非算法调整）
-npm run service:rebuild  # 停服 -> 清空 SQLite 缓存 -> 重新 precompute -> 启动（适合路由/成本算法更新）
-npm run service:status   # 查看进程与 /health 状态
-npm run service:logs     # 查看最近日志
+npm run service:start         # 启动后台服务
+npm run service:stop          # 停止后台服务
+npm run service:restart       # 普通重启（保留已有 SQLite 缓存，适合前端或非算法调整）
+npm run service:rebuild       # 停服 -> 清空 SQLite 缓存 -> 重新 precompute -> 启动（适合路由/成本算法更新）
+npm run service:update        # 先在线拉取最新版 core,topology 参考数据，再执行 rebuild（适合远程数据更新与内网升级）
+npm run service:update:graph  # 先在线拉取最新版全量数据并重编译图谱，再执行 rebuild（适合上游拓扑/原始图谱更新）
+npm run service:status        # 查看进程与 /health 状态
+npm run service:logs          # 查看最近日志
 ```
 
 ### 服务日志与轮转
@@ -81,22 +83,30 @@ npm run service:logs     # 查看最近日志
 
 ### 企业内网 / HTTPS 代理更新
 
-`data/compiled/graph.json` 已随仓库提交，内网仅运行服务与 `precompute`（不跑 `build:graph`）时，只需同步 `core` 与 `topology` 两个轻量分包（约 240 KB）：
+`data/compiled/graph.json` 已随仓库提交，内网仅运行服务与 `precompute`（不跑 `build:graph`）时，推荐使用 `service:update`，它会在不停服的情况下先同步 `core,topology` 轻量分包（约 240 KB），校验通过后再自动完成停服、清缓存、预计算与启动：
 
 ```bash
 git pull origin main
-npm run fetch:data -- --packs core,topology
-npm run service:rebuild
+npm run service:update
 ```
 
-- `npm run fetch:data` 已内置 `NODE_USE_ENV_PROXY=1`，会自动读取内网的 `HTTP_PROXY` / `HTTPS_PROXY`。
-- 若内网代理网关使用企业自签证书，优先在拉取命令前指定企业根证书：
+- `service:update` 与 `fetch:data` 均已内置 `NODE_USE_ENV_PROXY=1`，会自动读取内网的 `HTTP_PROXY` / `HTTPS_PROXY`。
+- `service:update` 默认自动解析 `supply-network-reference` 远程**最新 Release 版本**（`latest`）；若需锁定特定版本、强制重拉或同步额外分包，可通过参数透传：
   ```bash
-  NODE_EXTRA_CA_CERTS=/path/to/corp-ca.pem npm run fetch:data -- --packs core,topology
+  npm run service:update -- --version v1.4.0 --force
   ```
-  临时单次拉取也可使用（不要写入全局环境变量，后续 `service:rebuild` 无需此变量）：
+- 若需要连同原始地理数据一起拉取并在本地重编译 `data/compiled/graph.json`：
   ```bash
-  NODE_TLS_REJECT_UNAUTHORIZED=0 npm run fetch:data -- --packs core,topology
+  npm run service:update:graph
+  ```
+- 若内网代理网关使用企业自签证书，优先在拉取/更新命令前指定企业根证书：
+  ```bash
+  NODE_EXTRA_CA_CERTS=/path/to/corp-ca.pem npm run service:update
+  ```
+  临时单次拉取也可先关闭 TLS 校验仅拉取最新版数据，再单独执行 `service:rebuild`（不要将 `NODE_TLS_REJECT_UNAUTHORIZED=0` 写入全局环境变量或带入常驻服务）：
+  ```bash
+  NODE_TLS_REJECT_UNAUTHORIZED=0 npm run fetch:data -- --latest --packs core,topology
+  npm run service:rebuild
   ```
 
 ## 文档索引

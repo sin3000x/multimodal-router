@@ -16,6 +16,8 @@
     "service:stop": "bash scripts/service.sh stop",
     "service:restart": "bash scripts/service.sh restart",
     "service:rebuild": "bash scripts/service.sh rebuild",
+    "service:update": "bash scripts/service.sh update",
+    "service:update:graph": "bash scripts/service.sh update --build-graph",
     "service:status": "bash scripts/service.sh status",
     "service:logs": "bash scripts/service.sh logs",
     "test": "node --test test/*.test.mjs"
