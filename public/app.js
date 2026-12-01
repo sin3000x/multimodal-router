@@ -10,7 +10,8 @@ import {
   formatDeltaKm,
   formatCostMultiplier,
 } from './compare-model.js';
-import { GRAPH_MAX_ZOOM, GRAPH_ZOOM_INPUT, ROUTE_MAX_ZOOM, getLegStrokeStyle } from './map-config.js';
+import { offsetPolyline, segmentsInsideRings } from './map-geometry.js';
+import { DETOUR_OFFSET_PX, GRAPH_MAX_ZOOM, GRAPH_ZOOM_INPUT, ROUTE_MAX_ZOOM, getLegStrokeStyle } from './map-config.js';
 
 const KEY_AVOID_IDS = new Set([
   'CP_SUEZ',
@@ -71,6 +72,8 @@ let querySequence = 0;
 let compareModel = null;
 let compareTab = 'summary';
 let compareLayer = 'both';
+let avoidedAirspaceRings = new Map();
+let blockedLegSegments = new WeakMap();
 let compareCollapsed = false;
 
 // Web Mercator coordinate helpers (mx in [0, 1), my in [0, 1])
@@ -616,6 +619,34 @@ function drawPolygonRings(ctx, rings, width, height, fill = false) {
   }
 }
 
+function mercatorBounds(points) {
+  const xs = points.map(([mx]) => mx);
+  const ys = points.map(([, my]) => my);
+  return { points, minMx: Math.min(...xs), maxMx: Math.max(...xs), minMy: Math.min(...ys), maxMy: Math.max(...ys) };
+}
+
+function getCompiledRings(node) {
+  node._compiledRings ??= node.polygons?.length
+    ? node.polygons.map((ring) => mercatorBounds(unwrapMxs(ring)))
+    : (node.boxes ?? []).map(({ minLon, maxLon, minLat, maxLat }) => {
+      const left = lonToMx(minLon);
+      const span = maxLon - minLon;
+      const right = left + (span >= 0 ? span : span + 360) / 360;
+      const top = latToMy(maxLat);
+      const bottom = latToMy(minLat);
+      return mercatorBounds([[left, top], [right, top], [right, bottom], [left, bottom]]);
+    });
+  return node._compiledRings;
+}
+
+function getBlockedLegSegments(leg, unwrapped) {
+  if (!blockedLegSegments.has(leg)) {
+    const rings = (leg.passages ?? []).flatMap((id) => avoidedAirspaceRings.get(id) ?? []);
+    blockedLegSegments.set(leg, rings.length ? segmentsInsideRings(unwrapped, rings).map(mercatorBounds) : []);
+  }
+  return blockedLegSegments.get(leg);
+}
+
 function drawAirspaces(ctx, tokens, width, height) {
   if (graphLinks.fir && document.getElementById('fir-layer')?.checked) {
     ctx.save();
@@ -660,19 +691,7 @@ function drawAirspaces(ctx, tokens, width, height) {
     ctx.lineWidth = selected ? 1.8 : 1.1;
     ctx.setLineDash([5, 4]);
     if (node.polygons?.length) {
-      if (!node._compiledRings) {
-        node._compiledRings = node.polygons.map((ring) => {
-          const points = unwrapMxs(ring);
-          const xs = points.map(([mx]) => mx);
-          const ys = points.map(([, my]) => my);
-          return {
-            points,
-            minMx: Math.min(...xs), maxMx: Math.max(...xs),
-            minMy: Math.min(...ys), maxMy: Math.max(...ys),
-          };
-        });
-      }
-      drawPolygonRings(ctx, node._compiledRings, width, height, true);
+      drawPolygonRings(ctx, getCompiledRings(node), width, height, true);
       for (const offset of visibleWorldOffsets(node.mx, node.mx)) {
         const [x, y] = projectRaw(node.mx + offset, node.my, width, height);
         if (x >= 0 && x <= width && y >= 0 && y <= height) {
@@ -962,14 +981,18 @@ function drawWorldMap(routes, highlightedId) {
       if (unwrapped.length < 2) continue;
       const longitudes = unwrapped.map(([mx]) => mx);
 
-      for (const extraShift of visibleWorldOffsets(Math.min(...longitudes), Math.max(...longitudes))) {
-        const points = unwrapped.map(([mx, my]) => projectRaw(mx + extraShift, my, cssW, cssH));
+      const offset = compareModel && compareLayer === 'both' && route.compareRole === 'detour' && leg.detourEstimated;
+      const isFocusedLeg = leg === hoveredLeg?.leg || leg === activeLeg;
+      const lineWidth = isFocusedLeg ? 5 : isSelected || isHovered ? 3.4 : isPaired ? 2.6 : 2;
+      const worldPadding = offset ? DETOUR_OFFSET_PX / (cssW * view.zoom) : 0;
+      for (const extraShift of visibleWorldOffsets(Math.min(...longitudes) - worldPadding, Math.max(...longitudes) + worldPadding)) {
+        const projected = unwrapped.map(([mx, my]) => projectRaw(mx + extraShift, my, cssW, cssH));
+        const points = offset ? offsetPolyline(projected, DETOUR_OFFSET_PX) : projected;
         renderedLegs.push({ route, leg, points });
         ctx.beginPath();
         ctx.moveTo(...points[0]);
         for (const point of points.slice(1)) ctx.lineTo(...point);
 
-        const isFocusedLeg = leg === hoveredLeg?.leg || leg === activeLeg;
         if (isFocusedLeg) {
           ctx.setLineDash([]);
           ctx.globalAlpha = 0.9;
@@ -986,8 +1009,18 @@ function drawWorldMap(routes, highlightedId) {
             : highlightedId
               ? (compareModel ? 0.3 : 0.46)
               : 0.78;
-        ctx.lineWidth = isFocusedLeg ? 5 : isSelected || isHovered ? 3.4 : isPaired ? 2.6 : 2;
+        ctx.lineWidth = lineWidth;
         ctx.stroke();
+      }
+      if (route.compareRole === 'baseline-affected' && leg.mode === 'air' && avoidedAirspaceRings.size) {
+        const blocked = getBlockedLegSegments(leg, unwrapped);
+        if (blocked.length) {
+          ctx.strokeStyle = tokens.baseline;
+          ctx.setLineDash([]);
+          ctx.lineWidth = lineWidth + 2;
+          ctx.globalAlpha = 0.95;
+          drawProjectedSegments(ctx, blocked, cssW, cssH);
+        }
       }
     }
     ctx.restore();
@@ -2841,6 +2874,18 @@ async function runQuery() {
   }
 
   if (queryId !== querySequence) return;
+  const avoidedIds = new Set(data.avoid);
+  const affectedAirspaces = new Set((data.affected ?? []).flatMap((route) =>
+    route.legs.flatMap((leg) => leg.mode === 'air' ? (leg.passages ?? []).filter((id) => avoidedIds.has(id)) : [])
+  ));
+  // The avoid picker and graph view already share this request. Route highlights also need it
+  // when the graph view has never been opened.
+  const catalog = affectedAirspaces.size ? await loadGraphNodeCatalog().catch(() => null) : null;
+  if (queryId !== querySequence) return;
+  avoidedAirspaceRings = new Map((catalog?.nodes ?? [])
+    .filter((node) => affectedAirspaces.has(node.id))
+    .map((node) => [node.id, getCompiledRings(graphNodeById.get(node.id) ?? node)]));
+  blockedLegSegments = new WeakMap();
   currentEndpoints = { origin: data.origin, destination: data.destination };
   avoidPicker.excludeEndpoints(data.origin, data.destination);
 
