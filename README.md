@@ -37,7 +37,7 @@
 
 ## 快速开始
 
-v1.2.0 发布前，在上游数据仓运行 `npm test` 生成 `dist/`，再在本仓导出 `SUPPLY_REF_DIR=../supply-network-reference/dist` 联调。发布后可用 `SUPPLY_REF_VERSION=v1.2.0 npm run fetch:data` 同步已发布数据。下载器核对每个内容文件的 SHA-256，通过后才替换本地数据目录。
+`npm run fetch:data` 默认同步已发布的 v1.2.0 数据。下载器核对每个内容文件的 SHA-256，通过后才替换本地数据目录。使用上游本地构建联调时，可通过 `SUPPLY_REF_DIR=../supply-network-reference/dist` 指向其构建目录。
 
 ```bash
 # 1. 同步参考数据到 data/supply-network-reference/

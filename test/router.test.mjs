@@ -23,6 +23,15 @@ const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const graph = JSON.parse(await readFile(join(ROOT_DIR, 'data', 'compiled', 'graph.json'), 'utf8'));
 const router = createRouter(graph);
 
+test('router requires a graph rebuilt with the sea-air transfer data', () => {
+  const oldGraph = { ...graph };
+  delete oldGraph.seaAirTransfers;
+  assert.throws(
+    () => createRouter(oldGraph),
+    /missing seaAirTransfers.*supply-network-reference v1\.2\.0\+.*npm run build:graph/,
+  );
+});
+
 test('compiled graph retains chokepoint sides without adding them to route results', () => {
   const hormuz = 'chokepoint:strait-of-hormuz';
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
