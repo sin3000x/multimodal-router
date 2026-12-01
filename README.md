@@ -69,6 +69,16 @@ npm run service:status   # 查看进程与 /health 状态
 npm run service:logs     # 查看最近日志
 ```
 
+### 服务日志与轮转
+
+后台服务的标准输出和错误输出汇入 `var/multimodal-router.log`，包含启停、HTTP 访问和服务错误。访问日志记录 UTC 接收时间、请求方法、路径、状态码和服务端总耗时，省略查询参数与请求体。
+
+默认日志达到 10 MiB 时轮转，保留 5 份历史文件，`.1` 是最新的一份。可在启动或重启时通过 `SERVICE_LOG_MAX_BYTES` 和 `SERVICE_LOG_ARCHIVES` 调整。使用 `npm run service:logs -- -f` 持续查看当前日志，会跟随轮转切换到新文件。
+
+`/v1/routes` 和 `/v1/routes/compare` 的访问日志还包含读取和解析入参耗时（`readMs`）以及校验耗时（`validationMs`）。如果客户端等待很久而服务端耗时很短，可按请求时间对照客户端的 DNS、连接和首字节计时。
+
+前台直接运行 `npm start` 时，服务日志输出到终端。由 systemd 或容器启动时，可由对应的运行环境管理日志保留。
+
 ### 企业内网 / HTTPS 代理更新
 
 `data/compiled/graph.json` 已随仓库提交，内网仅运行服务与 `precompute`（不跑 `build:graph`）时，只需同步 `core` 与 `topology` 两个轻量分包（约 240 KB）：

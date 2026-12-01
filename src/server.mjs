@@ -91,6 +91,7 @@ export async function createRouterService({
   cohortPath = null,
   dbPath = join(ROOT_DIR, 'var', 'route-cache.sqlite'),
   maxMemoryEntries = 2000,
+  logRequests = false,
 } = {}) {
   const [graph, manifest, precomputed, cohort] = await Promise.all([
     readFile(graphPath, 'utf8').then(JSON.parse),
@@ -167,20 +168,46 @@ export async function createRouterService({
   }
 
   async function handleRequest(req, res) {
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'access-control-allow-origin': '*',
-        'access-control-allow-methods': 'GET, POST, OPTIONS',
-        'access-control-allow-headers': 'Content-Type',
+    let pathname;
+    let routeTiming;
+    if (logRequests) {
+      const startedAt = performance.now();
+      const receivedAt = new Date().toISOString();
+      res.once('close', () => {
+        const endedAt = performance.now();
+        const ms = (duration) => Number(duration.toFixed(3));
+        const entry = {
+          receivedAt,
+          method: req.method,
+          path: pathname ?? null,
+          status: res.headersSent ? res.statusCode : null,
+          completed: res.writableFinished,
+          totalMs: ms(endedAt - startedAt),
+        };
+        if (routeTiming) {
+          const { readAt, validatedAt, failedAt } = routeTiming;
+          const phaseEnd = failedAt ?? endedAt;
+          entry.readMs = ms((readAt ?? phaseEnd) - startedAt);
+          entry.validationMs = readAt === undefined ? null : ms((validatedAt ?? phaseEnd) - readAt);
+        }
+        console.info('http_request', JSON.stringify(entry));
       });
-      res.end();
-      return;
     }
 
-    const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
-    const pathname = url.pathname;
-
     try {
+      const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+      pathname = url.pathname;
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+          'access-control-allow-headers': 'Content-Type',
+        });
+        res.end();
+        return;
+      }
+
       if (req.method === 'GET' && pathname === '/health') {
         sendJson(res, 200, {
           ok: true,
@@ -305,22 +332,19 @@ export async function createRouterService({
         return;
       }
 
-      if ((req.method === 'GET' || req.method === 'POST') && pathname === '/v1/routes') {
+      if ((req.method === 'GET' || req.method === 'POST')
+          && (pathname === '/v1/routes' || pathname === '/v1/routes/compare')) {
+        if (logRequests) routeTiming = {};
         const raw = await readRouteRequest(req, url);
+        if (routeTiming) routeTiming.readAt = performance.now();
         const { origin, dest, params } = canonicalRouteParams(raw);
-        const { value, cache: cacheInfo } = await cache.getOrCompute('routes', params, () =>
-          router.findRoutes({ ...params, from: origin, to: dest })
-        );
-        sendJson(res, 200, { ...value, meta: { cache: cacheInfo } });
-        return;
-      }
+        if (routeTiming) routeTiming.validatedAt = performance.now();
 
-      if ((req.method === 'GET' || req.method === 'POST') && pathname === '/v1/routes/compare') {
-        const raw = await readRouteRequest(req, url);
-        const { origin, dest, params } = canonicalRouteParams(raw);
-        const { value, cache: cacheInfo } = await cache.getOrCompute('compare', params, () =>
-          router.compareDisruption({ ...params, from: origin, to: dest })
-        );
+        const compare = pathname === '/v1/routes/compare';
+        const { value, cache: cacheInfo } = await cache.getOrCompute(compare ? 'compare' : 'routes', params, () => {
+          const input = { ...params, from: origin, to: dest };
+          return compare ? router.compareDisruption(input) : router.findRoutes(input);
+        });
         sendJson(res, 200, { ...value, meta: { cache: cacheInfo } });
         return;
       }
@@ -404,7 +428,11 @@ export async function createRouterService({
 
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
+      if (routeTiming) routeTiming.failedAt = performance.now();
       const status = err.statusCode ?? 500;
+      if (logRequests && status >= 500) {
+        console.error(new Date().toISOString(), 'request_error', err);
+      }
       sendJson(res, status, { error: err.message || 'Internal error' });
     }
   }
@@ -429,8 +457,14 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv
 if (isMain) {
   const port = Number(process.env.PORT ?? 4180);
   const host = process.env.HOST ?? '127.0.0.1';
-  const service = await createRouterService();
+  const service = await createRouterService({ logRequests: true });
   service.server.listen(port, host, () => {
-    console.log(`multimodal-router listening on http://${host}:${port} (graph ${service.graphVersion})`);
+    console.info(new Date().toISOString(), `multimodal-router listening on http://${host}:${port} (graph ${service.graphVersion})`);
   });
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, async () => {
+      await service.close();
+      console.info(new Date().toISOString(), `multimodal-router stopped (${signal})`);
+    });
+  }
 }

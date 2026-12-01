@@ -8,6 +8,10 @@ VAR_DIR="$ROOT_DIR/var"
 PID_FILE="$VAR_DIR/multimodal-router.pid"
 ENV_FILE="$VAR_DIR/multimodal-router.env"
 LOG_FILE="$VAR_DIR/multimodal-router.log"
+LOG_PIPE="$VAR_DIR/multimodal-router.log.pipe"
+LOG_PID_FILE="$VAR_DIR/multimodal-router.log.pid"
+LOG_WRITER_ERROR="$VAR_DIR/multimodal-router.log-writer.err"
+LOG_WRITER="$SCRIPT_DIR/rotate-service-log.mjs"
 CACHE_DB="$VAR_DIR/route-cache.sqlite"
 ENTRY_FILE="$ROOT_DIR/src/server.mjs"
 PRECOMPUTE_FILE="$ROOT_DIR/scripts/precompute.mjs"
@@ -48,6 +52,25 @@ read_pid() {
     fi
     rm -f "$PID_FILE" "$ENV_FILE"
   fi
+  return 1
+}
+
+is_log_writer_running() {
+  local log_pid cmd
+  log_pid="$(cat "$LOG_PID_FILE" 2>/dev/null)" || return 1
+  cmd="$(ps -p "$log_pid" -o args= 2>/dev/null || true)"
+  [[ "$cmd" == *"$LOG_WRITER"* ]]
+}
+
+wait_for_log_writer() {
+  for _ in $(seq 1 40); do
+    if ! is_log_writer_running; then
+      rm -f "$LOG_PID_FILE"
+      return 0
+    fi
+    sleep 0.25
+  done
+  echo "Error: the log writer is still running (see $LOG_PID_FILE)." >&2
   return 1
 }
 
@@ -129,35 +152,49 @@ cmd_start() {
   require_node
   parse_common_args "$@"
 
+  local pid
   if pid="$(read_pid)"; then
     resolve_target
     echo "multimodal-router is already running (PID $pid, http://${TARGET_HOST}:${TARGET_PORT})"
     return 0
   fi
+  wait_for_log_writer
 
   local host="${ARG_HOST:-$DEFAULT_HOST}"
   local port="${ARG_PORT:-$DEFAULT_PORT}"
 
   echo "Starting multimodal-router on http://${host}:${port} ..."
+  if [[ ! -p "$LOG_PIPE" ]]; then
+    mkfifo -m 600 "$LOG_PIPE"
+  fi
+  (umask 027 && touch "$LOG_FILE")
   (
     cd "$ROOT_DIR"
     export HOST="$host" PORT="$port"
-    nohup "$NODE_BIN" "$ENTRY_FILE" >> "$LOG_FILE" 2>&1 < /dev/null &
+    nohup "$NODE_BIN" "$LOG_WRITER" "$LOG_FILE" < "$LOG_PIPE" > /dev/null 2> "$LOG_WRITER_ERROR" &
+    echo $! > "$LOG_PID_FILE"
+    nohup "$NODE_BIN" "$ENTRY_FILE" > "$LOG_PIPE" 2>&1 < /dev/null &
     echo $! > "$PID_FILE"
   )
   printf 'HOST=%s\nPORT=%s\n' "$host" "$port" > "$ENV_FILE"
 
-  local pid
   pid="$(tr -d '[:space:]' < "$PID_FILE")"
 
   for _ in $(seq 1 20); do
     if ! is_our_pid "$pid"; then
+      wait_for_log_writer || true
       echo "Error: multimodal-router exited unexpectedly. Recent logs:" >&2
       tail -n 30 "$LOG_FILE" >&2 || true
       rm -f "$PID_FILE" "$ENV_FILE"
       exit 1
     fi
     if check_health "$host" "$port"; then
+      if ! is_log_writer_running; then
+        echo "Error: the log writer exited. Recent errors:" >&2
+        tail -n 30 "$LOG_WRITER_ERROR" >&2 || true
+        cmd_stop
+        return 1
+      fi
       echo "multimodal-router started (PID $pid)"
       echo "URL: http://${host}:${port}"
       echo "Log: $LOG_FILE"
@@ -174,6 +211,7 @@ cmd_stop() {
   parse_common_args "$@"
   local pid
   if ! pid="$(read_pid)"; then
+    wait_for_log_writer
     echo "multimodal-router is not running."
     return 0
   fi
@@ -183,6 +221,7 @@ cmd_stop() {
 
   for _ in $(seq 1 40); do
     if ! kill -0 "$pid" 2>/dev/null; then
+      wait_for_log_writer
       rm -f "$PID_FILE" "$ENV_FILE"
       echo "multimodal-router stopped."
       return 0
@@ -192,6 +231,7 @@ cmd_stop() {
 
   echo "Process did not exit after SIGTERM, sending SIGKILL ..." >&2
   kill -KILL "$pid" 2>/dev/null || true
+  wait_for_log_writer
   rm -f "$PID_FILE" "$ENV_FILE"
   echo "multimodal-router killed."
 }
@@ -241,6 +281,10 @@ cmd_status() {
     fi
     echo "multimodal-router is running (PID $pid, http://${TARGET_HOST}:${TARGET_PORT}, health: ${health})"
     echo "Log: $LOG_FILE"
+    if [[ -f "$LOG_PID_FILE" ]] && ! is_log_writer_running; then
+      echo "Error: the log writer exited. See $LOG_WRITER_ERROR." >&2
+      return 1
+    fi
     return 0
   else
     echo "multimodal-router is stopped."
@@ -255,7 +299,7 @@ cmd_logs() {
     return 0
   fi
   if [[ "$arg" == "-f" || "$arg" == "--follow" ]]; then
-    tail -n 50 -f "$LOG_FILE"
+    exec tail -n 50 -F "$LOG_FILE"
   else
     tail -n "$arg" "$LOG_FILE"
   fi
@@ -271,7 +315,7 @@ Commands:
   restart         Restart service (preserves previous host/port unless overridden)
   rebuild         Stop service, clear SQLite cache, re-run precompute, and start
   status          Show process and /health status
-  logs [N|-f]     Show last N log lines (default 50) or follow with -f
+  logs [N|-f]     Show last N log lines (default 50) or follow across rotation
 
 Options (for start / restart / rebuild / status):
   -H, --host <ip>     Bind address (default: 0.0.0.0)
@@ -281,6 +325,8 @@ Environment variables:
   HOST            Default bind address if --host is omitted (default: 0.0.0.0)
   PORT            Default listen port if --port is omitted (default: 4180)
   NODE_BIN        Path to node binary (default: auto-detected from PATH)
+  SERVICE_LOG_MAX_BYTES  Rotate the active log at this size (default: 10485760)
+  SERVICE_LOG_ARCHIVES   Rotated files to keep (default: 5)
 EOF
 }
 
