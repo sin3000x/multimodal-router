@@ -2,7 +2,6 @@ import { haversineKm } from './geo.mjs';
 import { SEA_AIR_TRANSFER_PROFILE, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 
-export const SEA_AIR_PORT_AIRPORT_MAX_KM = 60;
 // Substantial sea-leg thresholds: reject short feeder sea hops followed by long-haul air
 // (e.g. PVG 1547 km / 13% or SIN 2696 km / 24% on CNSNZ->KENBO) while keeping legitimate
 // Middle East hubs on shorter corridors (e.g. INBOM->NLAMS via DXB 2151 km / 29%).
@@ -15,23 +14,11 @@ export const SEA_AIR_MIN_SEA_SHARE = 0.25;
 export const SEA_AIR_MAX_ACTUAL_DETOUR_RATIO = 2.0;
 const ROAD_CIRCUITY = 1.25;
 
-// Curated global sea-to-air transshipment hubs: [airportIata, preferredPortIds[]]
-const SEA_AIR_HUB_WHITELIST = [
-  ['DXB', ['AEJEA', 'AEPRA']],
-  ['SIN', ['SGSIN']],
-  ['HKG', ['HKHKG']],
-  ['LAX', ['USLAX', 'USLGB']],
-  ['DOH', ['QAHMD']],
-  ['AMS', ['NLRTM']],
-  ['IST', ['TRAMR']],
-  ['JFK', ['USNYC']],
-  ['PVG', ['CNSHA', 'CNYAN']],
-  ['ICN', ['KRINC']],
-  ['YVR', ['CAVAN']],
-  ['MIA', ['USMIA']],
-];
-
 function buildEligibleHubs(graph) {
+  const transfers = graph.seaAirTransfers;
+  if (!transfers) {
+    throw new Error('Graph is missing seaAirTransfers. Rebuild it with supply-network-reference v1.2.0+ using npm run build:graph.');
+  }
   const nodeById = new Map((graph.nodes ?? []).map((n) => [n.id, n]));
   const activeAirports = new Set();
   for (const [u, v] of graph.airnet?.edges ?? []) {
@@ -41,7 +28,8 @@ function buildEligibleHubs(graph) {
   const hasAirnet = activeAirports.size > 0;
 
   const hubs = [];
-  for (const [airportId, portIds] of SEA_AIR_HUB_WHITELIST) {
+  for (const { airportId, portIds, maxDistanceKm } of transfers.hubs) {
+    const routingMaxKm = Math.min(maxDistanceKm, transfers.routingMaxKm);
     const airport = nodeById.get(airportId);
     if (!airport || (airport.type !== 'airport' && airport.type !== 'hub_airport')) continue;
     if (hasAirnet && !activeAirports.has(airport.id)) continue;
@@ -52,7 +40,7 @@ function buildEligibleHubs(graph) {
       if ((port.portTier ?? 3) > 2) continue;
       if (port.country && airport.country && port.country !== airport.country) continue;
       const transferKm = haversineKm(port.lon, port.lat, airport.lon, airport.lat);
-      if (transferKm > SEA_AIR_PORT_AIRPORT_MAX_KM) continue;
+      if (transferKm > routingMaxKm) continue;
       if (crossesOpenSea([port.lon, port.lat], [airport.lon, airport.lat])) continue;
       hubs.push({ port, airport, transferKm: +transferKm.toFixed(1) });
       break;

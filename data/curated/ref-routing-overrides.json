@@ -1,0 +1,111 @@
+{
+  "notes": "Reference v1.2.0 adds emergency-planning anchors and enriches existing ones. Keep existing public port and airport nodes and preserve the previous routing attributes until those inputs are evaluated as a routing change.",
+  "publicNetworkAnchors": [
+    "airport:ICN",
+    "airport:JFK",
+    "airport:PVG",
+    "airport:YVR",
+    "port:AEFJR",
+    "port:AEKLF",
+    "port:BHBAH",
+    "port:CAVAN",
+    "port:EGSOK",
+    "port:EGSUE",
+    "port:ERMSW",
+    "port:ILASH",
+    "port:ILHFA",
+    "port:KEMBA",
+    "port:KRINC",
+    "port:LBBEY",
+    "port:MACAS",
+    "port:MATNG",
+    "port:NAWVB",
+    "port:OMSOH",
+    "port:SAKAC",
+    "port:SDPZU",
+    "port:TRISK",
+    "port:TRIST",
+    "port:TZDAR",
+    "port:USMIA",
+    "port:YEADE",
+    "port:YESAL"
+  ],
+  "omitForRouting": [
+    {
+      "fields": [
+        "region",
+        "lon",
+        "lat"
+      ],
+      "anchors": [
+        "city:CNNGB",
+        "city:CNTSN"
+      ]
+    },
+    {
+      "fields": [
+        "lon",
+        "lat"
+      ],
+      "anchors": [
+        "country:AG",
+        "country:AW",
+        "country:AX",
+        "country:BB",
+        "country:BH",
+        "country:BL",
+        "country:BM",
+        "country:BQ",
+        "country:BV",
+        "country:CC",
+        "country:CV",
+        "country:CW",
+        "country:DM",
+        "country:FK",
+        "country:FM",
+        "country:GD",
+        "country:GG",
+        "country:GI",
+        "country:GM",
+        "country:HM",
+        "country:IO",
+        "country:KI",
+        "country:KM",
+        "country:KN",
+        "country:KY",
+        "country:MC",
+        "country:MO",
+        "country:MP",
+        "country:MS",
+        "country:MU",
+        "country:NF",
+        "country:PN",
+        "country:SB",
+        "country:SH",
+        "country:SM",
+        "country:ST",
+        "country:TC",
+        "country:TK",
+        "country:TT",
+        "country:TV",
+        "country:UM",
+        "country:VG",
+        "country:VI",
+        "country:VU",
+        "country:WF",
+        "country:WS"
+      ]
+    },
+    {
+      "fields": [
+        "region",
+        "aliases"
+      ],
+      "anchors": [
+        "port:AEPRA",
+        "port:CNSHA",
+        "port:CNYAN"
+      ]
+    }
+  ]
+}
