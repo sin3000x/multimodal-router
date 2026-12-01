@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export const DEFAULT_REF_REPO = process.env.SUPPLY_REF_REPO || 'sin3000x/supply-network-reference';
-export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.2.0';
+export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.3.1';
 export const DEFAULT_REF_PACKS = ['core', 'topology', 'geo-raw'];
+export const SUPPORTED_REF_PACKS = ['core', 'topology', 'geo-raw', 'catalog-ports', 'catalog-airports'];
 
 /**
  * Resolve the directory containing compiled `supply-network-reference` dist files.
@@ -28,7 +29,28 @@ export function resolveSupplyRefDir(rootDir) {
 }
 
 /**
- * Resolve the directory containing the 6 raw upstream geospatial datasets (`geo-raw` pack).
+ * Resolve path to an individual raw upstream dataset file across v1.3.0+ geo-raw,
+ * local `data/raw/`, and sibling `supply-network-reference/raw/` directories.
+ */
+export function resolveRawFilePath(rootDir, filename) {
+  const refDir = resolveSupplyRefDir(rootDir);
+  const candidates = [
+    join(refDir, 'raw', filename),
+    join(rootDir, 'data', 'raw', filename),
+    resolve(rootDir, '..', 'supply-network-reference', 'raw', filename),
+  ];
+  for (const filePath of candidates) {
+    if (existsSync(filePath)) {
+      return filePath;
+    }
+  }
+  throw new Error(
+    `Raw dataset ${filename} not found. Run "npm run fetch:data".`
+  );
+}
+
+/**
+ * Resolve the directory containing raw upstream geospatial datasets.
  */
 export function resolveRawDataDir(rootDir) {
   const refDir = resolveSupplyRefDir(rootDir);

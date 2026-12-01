@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decimateCoords, haversineKm, normalizeLon } from '../src/engine/geo.mjs';
 import { crossesOpenSea } from '../src/engine/land-mask.mjs';
-import { anchorToShortId, loadSupplyRef, resolveRawDataDir } from '../src/lib/supply-ref.mjs';
+import { anchorToShortId, loadSupplyRef, resolveRawFilePath } from '../src/lib/supply-ref.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const COMPILED_DIR = join(ROOT_DIR, 'data', 'compiled');
@@ -705,7 +705,20 @@ function buildFirCatalog(firRaw) {
 
 async function main() {
   const supplyRef = await loadSupplyRef(ROOT_DIR);
-  const rawDir = supplyRef.rawDir ?? resolveRawDataDir(ROOT_DIR);
+  const rawPaths = {
+    marnet_searoute: resolveRawFilePath(ROOT_DIR, 'marnet_searoute.geojson'),
+    ports: resolveRawFilePath(ROOT_DIR, 'ports.geojson'),
+    airports: resolveRawFilePath(ROOT_DIR, 'airports.csv'),
+    ne_10m_roads: resolveRawFilePath(ROOT_DIR, 'ne_10m_roads.geojson'),
+    airline_routes: resolveRawFilePath(ROOT_DIR, 'airline_routes.json'),
+    fir_boundaries: (() => {
+      try {
+        return resolveRawFilePath(ROOT_DIR, 'fir_boundaries.geojson');
+      } catch {
+        return null;
+      }
+    })(),
+  };
   const refAnchorById = new Map(supplyRef.anchors.map((a) => [a.id, a]));
   const transferHubs = supplyRef.transferHubs;
   const portTiers = new Map(transferHubs.ports
@@ -732,13 +745,15 @@ async function main() {
 
   const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, firRaw] =
     await Promise.all([
-      readFile(join(rawDir, 'marnet_searoute.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(rawDir, 'ports.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(rawDir, 'airports.csv'), 'utf8'),
-      readFile(join(rawDir, 'ne_10m_roads.geojson'), 'utf8').then(JSON.parse),
-      readFile(join(rawDir, 'airline_routes.json'), 'utf8').then(JSON.parse),
+      readFile(rawPaths.marnet_searoute, 'utf8').then(JSON.parse),
+      readFile(rawPaths.ports, 'utf8').then(JSON.parse),
+      readFile(rawPaths.airports, 'utf8'),
+      readFile(rawPaths.ne_10m_roads, 'utf8').then(JSON.parse),
+      readFile(rawPaths.airline_routes, 'utf8').then(JSON.parse),
       readFile(supplyRef.countriesGeoPath, 'utf8').then(JSON.parse),
-      readFile(join(rawDir, 'fir_boundaries.geojson'), 'utf8').then(JSON.parse).catch(() => null),
+      rawPaths.fir_boundaries
+        ? readFile(rawPaths.fir_boundaries, 'utf8').then(JSON.parse).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
   const bindings = supplyRef.chokepointBindings;
@@ -1245,12 +1260,12 @@ async function main() {
   const graphVersion = createHash('sha256').update(payloadJson).digest('hex').slice(0, 12);
 
   const [marnetStat, portsStat, airportsStat, roadsStat, airRoutesStat, firStat] = await Promise.all([
-    stat(join(rawDir, 'marnet_searoute.geojson')),
-    stat(join(rawDir, 'ports.geojson')),
-    stat(join(rawDir, 'airports.csv')),
-    stat(join(rawDir, 'ne_10m_roads.geojson')),
-    stat(join(rawDir, 'airline_routes.json')),
-    stat(join(rawDir, 'fir_boundaries.geojson')).catch(() => null),
+    stat(rawPaths.marnet_searoute),
+    stat(rawPaths.ports),
+    stat(rawPaths.airports),
+    stat(rawPaths.ne_10m_roads),
+    stat(rawPaths.airline_routes),
+    rawPaths.fir_boundaries ? stat(rawPaths.fir_boundaries).catch(() => null) : Promise.resolve(null),
   ]);
 
   const counts = {
