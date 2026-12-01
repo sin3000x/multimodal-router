@@ -33,7 +33,7 @@
    - **L1 内存 LRU** + **L2 SQLite (`var/route-cache.sqlite`)** + **并发 Single-Flight 去重**。
    - 查询前将中英文名/代码统一规范化为节点 ID 并排序参数，不同别名的等价查询直接共享同一缓存键。
 3. **批量预计算与咽喉倒排索引 (`scripts/precompute.mjs`)**：
-   - 一次批处理预热全部 87 条业务 OD × 5 个咽喉受阻场景（基线、红海苏伊士、霍尔木兹、马六甲、巴拿马）写入 SQLite，并原子产出 `data/compiled/precomputed.json`（含咽喉倒排索引 `chokepointIndex` 与 `riskRadarSnapshot`）。
+   - 一次批处理预热全部 87 条业务 OD × 5 个咽喉受阻场景（基线、红海苏伊士、霍尔木兹、马六甲、巴拿马）写入 SQLite，并原子产出 `var/compiled/precomputed.json`（含咽喉倒排索引 `chokepointIndex` 与 `riskRadarSnapshot`）。
 
 ## 快速开始
 
@@ -43,7 +43,7 @@
 # 1. 同步参考数据到 data/supply-network-reference/
 npm run fetch:data
 
-# 2. 编译版本化多式联运图谱到 data/compiled/
+# 2. 编译版本化多式联运图谱到 var/compiled/（可选，仓库自带基线图谱）
 npm run build:graph
 
 # 3. 批量预计算业务队列并生成咽喉倒排与兼容快照
@@ -71,6 +71,12 @@ npm run service:status        # 查看进程与 /health 状态
 npm run service:logs          # 查看最近日志
 ```
 
+`data/compiled/` 保存 Git 追踪的基线，`var/compiled/` 保存 Git 忽略的运行时产物。前台和后台服务都优先加载运行时图谱及其清单。没有运行时图谱时，使用仓库基线图谱，预计算快照也可回退到基线。服务只使用 `graphVersion` 与当前图谱一致的快照。
+
+`service:rebuild` 和 `service:update` 沿用当前图谱。`service:update:graph` 生成运行时图谱，后续普通更新和重启继续使用它。要切回随 Git 更新的基线图谱，先移走 `var/compiled/graph.json` 和 `var/compiled/manifest.json`，再执行 `npm run service:rebuild`。
+
+发布时如需有意更新 Git 基线，依次执行 `npm run build:graph -- --baseline` 和 `npm run precompute -- --baseline`。
+
 ### 服务日志与轮转
 
 后台服务的标准输出和错误输出汇入 `var/multimodal-router.log`，包含启停、HTTP 访问和服务错误。访问日志记录 UTC 接收时间、请求方法、路径、状态码和服务端总耗时，省略查询参数与请求体。
@@ -95,7 +101,7 @@ npm run service:update
   ```bash
   npm run service:update -- --version v1.4.0 --force
   ```
-- 若需要连同原始地理数据一起拉取并在本地重编译 `data/compiled/graph.json`：
+- 若需要连同原始地理数据一起拉取并在本地重编译 `var/compiled/graph.json`：
   ```bash
   npm run service:update:graph
   ```

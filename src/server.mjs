@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRouter, VALID_MODES } from './engine/router.mjs';
 import { createRouteCache } from './cache/route-cache.mjs';
 import { buildCohortPairsFromRef, loadSupplyRef, resolveCountriesGeoJsonPath } from './lib/supply-ref.mjs';
+import { BASELINE_COMPILED_DIR, resolveGraphDir, RUNTIME_COMPILED_DIR } from './lib/compiled-data.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -85,15 +86,16 @@ function getGatewayTypes(graph) {
 }
 
 export async function createRouterService({
-  graphPath = join(ROOT_DIR, 'data', 'compiled', 'graph.json'),
-  manifestPath = join(ROOT_DIR, 'data', 'compiled', 'manifest.json'),
-  precomputedPath = join(ROOT_DIR, 'data', 'compiled', 'precomputed.json'),
+  graphPath = join(BASELINE_COMPILED_DIR, 'graph.json'),
+  manifestPath = join(BASELINE_COMPILED_DIR, 'manifest.json'),
+  precomputedPath = join(BASELINE_COMPILED_DIR, 'precomputed.json'),
+  fallbackPrecomputedPath = null,
   cohortPath = null,
   dbPath = join(ROOT_DIR, 'var', 'route-cache.sqlite'),
   maxMemoryEntries = 2000,
   logRequests = false,
 } = {}) {
-  const [graph, manifest, precomputed, cohort] = await Promise.all([
+  const [graph, loadedManifest, loadedSnapshot, cohort] = await Promise.all([
     readFile(graphPath, 'utf8').then(JSON.parse),
     readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null),
     readFile(precomputedPath, 'utf8').then(JSON.parse).catch(() => null),
@@ -103,6 +105,13 @@ export async function createRouterService({
           .then((ref) => ({ pairs: buildCohortPairsFromRef(ref.sites, ref.lanes, ref.anchors), scenarios: [] }))
           .catch(() => ({ pairs: [], scenarios: [] })),
   ]);
+
+  const manifest = loadedManifest?.graphVersion === graph.graphVersion ? loadedManifest : null;
+  let precomputed = loadedSnapshot?.graphVersion === graph.graphVersion ? loadedSnapshot : null;
+  if (!precomputed && fallbackPrecomputedPath) {
+    const fallback = await readFile(fallbackPrecomputedPath, 'utf8').then(JSON.parse).catch(() => null);
+    if (fallback?.graphVersion === graph.graphVersion) precomputed = fallback;
+  }
 
   const router = createRouter(graph);
   const gatewayTypes = getGatewayTypes(graph);
@@ -458,7 +467,16 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv
 if (isMain) {
   const port = Number(process.env.PORT ?? 4180);
   const host = process.env.HOST ?? '127.0.0.1';
-  const service = await createRouterService({ logRequests: true });
+  const graphDir = await resolveGraphDir();
+  const service = await createRouterService({
+    graphPath: join(graphDir, 'graph.json'),
+    manifestPath: join(graphDir, 'manifest.json'),
+    precomputedPath: join(RUNTIME_COMPILED_DIR, 'precomputed.json'),
+    fallbackPrecomputedPath: graphDir === BASELINE_COMPILED_DIR
+      ? join(BASELINE_COMPILED_DIR, 'precomputed.json')
+      : null,
+    logRequests: true,
+  });
   service.server.listen(port, host, () => {
     console.info(new Date().toISOString(), `multimodal-router listening on http://${host}:${port} (graph ${service.graphVersion})`);
   });

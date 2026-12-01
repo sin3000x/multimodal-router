@@ -4,7 +4,7 @@
 
 ## 1. 离线图谱编译 (`scripts/build-graph.mjs`)
 
-构建期将多源公开数据与精选配置编译为版本化的单文件图谱 `data/compiled/graph.json`（含确定性 SHA-256 指纹 `graphVersion`）：
+构建期将多源公开数据与精选配置编译为版本化的单文件图谱 `var/compiled/graph.json`（含确定性 SHA-256 指纹 `graphVersion`）。仓库随附的基线图谱位于 `data/compiled/graph.json`。
 
 1. **海运航道图 (`marnet`)**：解析 `marnet_searoute.geojson`，切分交叉口并保留 13 个咽喉标识，形成全联通无向图（`6,704` 顶点 / `12,954` 边）。
 2. **港口三级分层 (`portTier: 1 | 2 | 3`)**：
@@ -65,4 +65,4 @@
 
 - **版本绑定**：所有缓存键均由 `graphVersion + kind + 规范化参数` 生成 SHA-256，图谱重新编译后自动隔离旧缓存。
 - **三级命中链**：L1 内存 LRU（默认 2,000 条）→ L2 SQLite 持久化（`var/route-cache.sqlite`）→ 并发 Single-Flight 去重。
-- **预计算快照**：`npm run precompute` 预热 87 条重点 OD × 5 个咽喉场景（共 1,218 条缓存记录），并输出 `data/compiled/precomputed.json`。
+- **预计算快照**：`npm run precompute` 预热 87 条重点 OD × 5 个咽喉场景（共 1,218 条缓存记录），并输出 `var/compiled/precomputed.json`。

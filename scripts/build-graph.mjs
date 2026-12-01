@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decimateCoords, haversineKm, normalizeLon } from '../src/engine/geo.mjs';
 import { crossesOpenSea } from '../src/engine/land-mask.mjs';
 import { anchorToShortId, loadSupplyRef, resolveRawFilePath } from '../src/lib/supply-ref.mjs';
+import { atomicWriteCompiledFile, BASELINE_COMPILED_DIR, RUNTIME_COMPILED_DIR } from '../src/lib/compiled-data.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
-const COMPILED_DIR = join(ROOT_DIR, 'data', 'compiled');
+const COMPILED_DIR = process.argv.includes('--baseline') ? BASELINE_COMPILED_DIR : RUNTIME_COMPILED_DIR;
 
 const REF_TO_PASSAGE_ID = {
   'chokepoint:bab-el-mandeb': 'CP_BAB',
@@ -1320,10 +1321,8 @@ async function main() {
   };
 
   await mkdir(COMPILED_DIR, { recursive: true });
-  await Promise.all([
-    writeFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, refVersion: supplyRef.manifest?.version ?? null, meta: { airline_routes: airlineRoutesMeta }, ...payload })),
-    writeFile(join(COMPILED_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n'),
-  ]);
+  await atomicWriteCompiledFile(join(COMPILED_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  await atomicWriteCompiledFile(join(COMPILED_DIR, 'graph.json'), JSON.stringify({ graphVersion, refVersion: supplyRef.manifest?.version ?? null, meta: { airline_routes: airlineRoutesMeta }, ...payload }));
 
   console.log(`Built graphVersion=${graphVersion}`);
   console.log('Counts:', counts);

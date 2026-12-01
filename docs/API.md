@@ -58,7 +58,7 @@
 | `204 No Content` | CORS 预检通过 | OPTIONS 预检请求响应，允许跨域调用。 |
 | `400 Bad Request` | 参数无效或 JSON 解析失败 | 例如缺少 from / to、未知节点 ID、未知运输方式 modes 或请求体非合法 JSON。 |
 | `403 Forbidden` | 静态路径越权 | 静态资源请求路径超出 public 目录范围。 |
-| `404 Not Found` | 接口或快照不存在 | 未知路由，或未运行 npm run precompute 时访问 /v1/snapshots/risk-radar。 |
+| `404 Not Found` | 接口或快照不存在 | 未知路由，或当前图谱没有可用的 /v1/snapshots/risk-radar 快照。 |
 | `413 Payload Too Large` | 请求体过大 | POST JSON 请求体超过 256 KB 上限。 |
 | `500 Internal Error` | 服务端异常 | 未捕获的内部计算或读写错误。 |
 
@@ -683,7 +683,7 @@ curl 'http://127.0.0.1:4180/v1/graph/links'
 
 导出与 supply-chain-risk-radar/network.mjs 兼容的静态风险雷达网络快照。
 
-> **说明**：需先执行 npm run precompute 生成 data/compiled/precomputed.json，否则返回 404。
+> **说明**：服务返回与当前图谱匹配的预计算快照。快照缺失时返回 404，可执行 npm run precompute 生成 var/compiled/precomputed.json，再重启服务。
 
 **请求参数**
 

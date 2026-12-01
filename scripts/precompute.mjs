@@ -1,12 +1,14 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRouter } from '../src/engine/router.mjs';
 import { createRouteCache } from '../src/cache/route-cache.mjs';
 import { buildCohortPairsFromRef, loadSupplyRef } from '../src/lib/supply-ref.mjs';
+import { atomicWriteCompiledFile, BASELINE_COMPILED_DIR, resolveGraphDir, RUNTIME_COMPILED_DIR } from '../src/lib/compiled-data.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
-const COMPILED_DIR = join(ROOT_DIR, 'data', 'compiled');
+const UPDATE_BASELINE = process.argv.includes('--baseline');
+const COMPILED_DIR = UPDATE_BASELINE ? BASELINE_COMPILED_DIR : RUNTIME_COMPILED_DIR;
 const CURATED_DIR = join(ROOT_DIR, 'data', 'curated');
 const DB_PATH = join(ROOT_DIR, 'var', 'route-cache.sqlite');
 
@@ -29,16 +31,11 @@ function computeNodeExposure(paths) {
   return out;
 }
 
-async function atomicWriteJson(targetPath, data) {
-  const tmpPath = `${targetPath}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(data));
-  await rename(tmpPath, targetPath);
-}
-
 async function main() {
   const startedAt = Date.now();
+  const graphDir = UPDATE_BASELINE ? BASELINE_COMPILED_DIR : await resolveGraphDir();
   const [graph, scenariosCfg, supplyRef] = await Promise.all([
-    readFile(join(COMPILED_DIR, 'graph.json'), 'utf8').then(JSON.parse),
+    readFile(join(graphDir, 'graph.json'), 'utf8').then(JSON.parse),
     readFile(join(CURATED_DIR, 'precompute-scenarios.json'), 'utf8').then(JSON.parse),
     loadSupplyRef(ROOT_DIR),
   ]);
@@ -249,7 +246,7 @@ async function main() {
   };
 
   await mkdir(COMPILED_DIR, { recursive: true });
-  await atomicWriteJson(join(COMPILED_DIR, 'precomputed.json'), precomputed);
+  await atomicWriteCompiledFile(join(COMPILED_DIR, 'precomputed.json'), JSON.stringify(precomputed));
 
   const cacheStats = cache.stats();
   cache.close();
