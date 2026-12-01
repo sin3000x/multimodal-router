@@ -23,6 +23,18 @@ const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const graph = JSON.parse(await readFile(join(ROOT_DIR, 'data', 'compiled', 'graph.json'), 'utf8'));
 const router = createRouter(graph);
 
+test('compiled graph retains chokepoint sides without adding them to route results', () => {
+  const hormuz = 'chokepoint:strait-of-hormuz';
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  assert.equal(nodes.get('AEJEA').sideOf[hormuz], 'inside');
+  assert.equal(nodes.get('AEKLF').sideOf[hormuz], 'outside');
+  assert.equal(nodes.get('EGPSD').sideOf['chokepoint:suez-canal'], 'outside');
+  assert.equal(nodes.get('DJJIB').sideOf['chokepoint:bab-el-mandeb'], 'outside');
+  const result = router.findRoutes({ from: 'AEJEA', to: 'AEKLF', modes: ['sea'] });
+  assert.ok(result.routes.length);
+  assert.doesNotMatch(JSON.stringify(result), /"sideOf"/);
+});
+
 test('An ordered via itinerary combines modes, retains legs, and applies land country avoidance', () => {
   const input = { from: 'CNSZX', to: 'AEDXB', via: 'port:TRMER', avoid: ['CP_HORMUZ'], includeGeometry: true };
   const result = router.findRoutes(input);

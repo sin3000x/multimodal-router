@@ -61,32 +61,6 @@ const CARGO_FREIGHTER_LINKS = [
   ['ADD', 'EBB'], ['ADD', 'NBO'], ['ADD', 'JNB'], ['ADD', 'LUN'], ['ADD', 'LOS'],
 ];
 
-const TIER1_SEA_HUB_CODES = new Set([
-  'CNYTN', 'CNSHK', 'CNNSA', 'CNYAN', 'CNZOS', 'CNXIP', 'HKHKG', 'SGSIN',
-  'MYPKG', 'MYTPP', 'JPYOK', 'THLCH', 'IDTPP', 'PHMNL', 'AEJEA', 'SAJED',
-  'SADMM', 'EGPSD', 'DJJIB', 'MATNG', 'ZADUR', 'NLRTM', 'DEHAM', 'BEANR',
-  'GBFXT', 'GBLGP', 'ESALG', 'ESVLC', 'ESBCN', 'GRPIR', 'ITGOA', 'PLGDN',
-  'MXZLO', 'MXLZC', 'COCTG', 'CLSAI', 'PECLL', 'BRSSZ',
-]);
-
-const TIER2_SEA_HUB_CODES = new Set([
-  'CNCWN', 'CNMWN', 'CNDCB', 'CNTGU', 'CNHUA', 'AEKHL', 'AEKLF', 'AEFJR',
-  'AEMKH', 'OMSOH', 'OMSLL', 'OMDQM', 'OMSTQ', 'QAHMD', 'KWSAA', 'KWSWK', 'BHBAH',
-  'SAKAC', 'SAYNB', 'SAJUB', 'JOAQJ', 'EGSUE', 'EGSUZ', 'EGSOK', 'EGALY', 'EGDAM',
-  'ILHFA', 'ILASH', 'LBBEY', 'SDPZU', 'KEMBA', 'TZDAR', 'ZACPT', 'ZAZBA', 'ZAPLZ',
-  'NAWVB', 'MACAS', 'GBSOU', 'SIKOP', 'ITGIT', 'TRIST', 'TRAMR', 'TRMER', 'RUVYP',
-  'RULED', 'RUNVS', 'MXVER', 'COBUN', 'CLVAP', 'PECHY',
-]);
-
-const MAJOR_SEA_HUB_CODES = new Set([...TIER1_SEA_HUB_CODES, ...TIER2_SEA_HUB_CODES]);
-
-function computePortTier(code, isCuratedPort) {
-  const upper = code ? code.toUpperCase() : '';
-  if (TIER1_SEA_HUB_CODES.has(upper)) return 1;
-  if (TIER2_SEA_HUB_CODES.has(upper) || isCuratedPort) return 2;
-  return 3;
-}
-
 // Historical IDs preserved in `legacyIds` and `aliases` for backward compatibility
 const LEGACY_ID_MAP = {
   CNSNZ: ['CNSZX', 'CITY_SZ'],
@@ -733,6 +707,28 @@ async function main() {
   const supplyRef = await loadSupplyRef(ROOT_DIR);
   const rawDir = supplyRef.rawDir ?? resolveRawDataDir(ROOT_DIR);
   const refAnchorById = new Map(supplyRef.anchors.map((a) => [a.id, a]));
+  const transferHubs = supplyRef.transferHubs;
+  const portTiers = new Map(transferHubs.ports
+    .filter(({ portTier }) => portTier !== undefined)
+    .map(({ port, portTier }) => [port, portTier]));
+  const isSeaHub = (code) => portTiers.has(`port:${code}`);
+  const computePortTier = (code, curated) => portTiers.get(`port:${code}`) ?? (curated ? 2 : 3);
+  const shortRefId = (id) => anchorToShortId(refAnchorById.get(id));
+  const seaAirTransfers = {
+    routingMaxKm: transferHubs.seaAirRoutingMaxKm,
+    hubs: transferHubs.seaAirHubs.map(({ airport, ports, maxDistanceKm }) => ({
+      airportId: shortRefId(airport),
+      portIds: ports.map(shortRefId),
+      maxDistanceKm,
+    })),
+  };
+  const routingOverrides = JSON.parse(await readFile(
+    join(ROOT_DIR, 'data', 'curated', 'ref-routing-overrides.json'), 'utf8'
+  ));
+  const publicNetworkAnchors = new Set(routingOverrides.publicNetworkAnchors);
+  const omittedFieldsByAnchor = new Map(routingOverrides.omitForRouting.flatMap(
+    ({ anchors, fields }) => anchors.map((id) => [id, fields])
+  ));
 
   const [marnetRaw, portsRaw, airportsCsv, roadsRaw, airlineRoutesRaw, countriesRaw, firRaw] =
     await Promise.all([
@@ -932,8 +928,10 @@ async function main() {
     airport: 'IATA',
   };
 
-  for (const anchor of supplyRef.anchors) {
-    if (!INGEST_KINDS.has(anchor.kind)) continue;
+  for (const reference of supplyRef.anchors) {
+    if (!INGEST_KINDS.has(reference.kind) || publicNetworkAnchors.has(reference.id)) continue;
+    const anchor = { ...reference };
+    for (const field of omittedFieldsByAnchor.get(reference.id) ?? []) delete anchor[field];
     const id = anchorToShortId(anchor);
     if (!id) continue;
     const hasStandardCode =
@@ -971,12 +969,12 @@ async function main() {
         node.marnetVertexId = snap.marnetVertexId;
         node.snapDistanceKm = snap.snapDistanceKm;
       }
-      if (node.code && MAJOR_SEA_HUB_CODES.has(node.code.toUpperCase())) {
+      if (isSeaHub(node.code)) {
         node.isHub = true;
       }
       node.isCuratedPort = true;
       node.portTier = computePortTier(node.code, node.isCuratedPort);
-      if (node.verified || MAJOR_SEA_HUB_CODES.has(node.code)) node.isMajor = true;
+      if (node.verified || isSeaHub(node.code)) node.isMajor = true;
     }
     if (node.type === 'airport') {
       if (node.code && MAJOR_AIR_CARGO_HUBS.has(node.code.toUpperCase())) {
@@ -1072,8 +1070,8 @@ async function main() {
       aliases: [locode, props.name].filter(Boolean),
       marnetVertexId: snap.marnetVertexId,
       snapDistanceKm: snap.snapDistanceKm,
-      isMajor: props.t === 1 || MAJOR_SEA_HUB_CODES.has(locode),
-      isHub: MAJOR_SEA_HUB_CODES.has(locode),
+      isMajor: props.t === 1 || isSeaHub(locode),
+      isHub: isSeaHub(locode),
       portTier: computePortTier(locode, false),
       curated: false,
     });
@@ -1211,6 +1209,18 @@ async function main() {
     };
   }
 
+  for (const [chokepoint, { insidePorts, outsidePorts }] of Object.entries(transferHubs.chokepoints)) {
+    for (const [side, ports] of [['inside', insidePorts], ['outside', outsidePorts]]) {
+      for (const port of ports) {
+        const node = nodesById.get(shortRefId(port));
+        if (node) {
+          node.sideOf ??= {};
+          node.sideOf[chokepoint] = side;
+        }
+      }
+    }
+  }
+
   const payload = {
     nodes,
     portGroups,
@@ -1228,6 +1238,7 @@ async function main() {
     },
     firs,
     landEdges,
+    seaAirTransfers,
   };
 
   const payloadJson = JSON.stringify(payload);
@@ -1280,6 +1291,7 @@ async function main() {
       ...(firStat && { fir_boundaries: { bytes: firStat.size, mtime: firStat.mtime.toISOString() } }),
       supply_network_reference: {
         version: supplyRef.manifest?.version ?? null,
+        manifestSha256: supplyRef.manifestSha256,
         generatedAt: supplyRef.manifest?.generated_at ?? supplyRef.manifest?.generatedAt ?? null,
         anchors: supplyRef.anchors.length,
         lanes: supplyRef.lanes.length,

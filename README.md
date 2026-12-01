@@ -10,12 +10,13 @@
 - **全球港口位置表** (`ports.geojson`，含 UN/LOCODE)：与业务精选节点合并，按 `portTier`（Tier 1 远洋母港 / Tier 2 区域及绕行枢纽 / Tier 3 普通支线港）分级，并通过空间网格与陆地掩膜（`land-mask.mjs`）自动吸附至 MARNET 海运顶点，过滤隔海相望的无效短驳港口。
 - **OurAirports 全球机场库** (`airports.csv`，Public Domain) 与 **全球定期航线/全货机网** (`Jonty/airline-route-data` `airline_routes.json` + 全货机干线补充)：筛选具备定期航班的 `large_airport` / `medium_airport` 及主要货运枢纽，编译为 **28,323 条**航线边（`airnet`），支持真实 0/1/2 次中转、常态乌克兰禁飞区避让、空中走廊绕飞与安克雷奇（`ANC`）技术经停。
 - **Natural Earth 1:10m 全球干线公路网** (`ne_10m_roads.geojson`)：过滤轮渡与在建路段，经微断头焊接（`<= 3.5 km`）与二度节点拓扑缩并后形成紧凑陆路图 `roadnet`（20,045 顶点 / 27,368 边），支持同大陆任意节点 A* 沿陆路自动绕行（如威海→大连环渤海公路）。
-- **主数据与地理拓扑数据源 (`supply-network-reference` v1.1.0)**：
+- **主数据与地理拓扑数据源 (`supply-network-reference` v1.2.0+)**：
   - 通过 `npm run fetch:data` 按三包（`core`、`topology`、`geo-raw`）同步至 `data/supply-network-reference/`（本地联调支持 `SUPPLY_REF_DIR=../supply-network-reference/dist` 覆盖）。
   - `core` 包：全球国家、城市、港口、机场锚点（`anchors.json`）、87 条重点线路 OD 队列（`sites.json`、`lanes.json`）及城市-港口组（`port-groups.json`）。
   - `topology` 包：咽喉与空域绑定（`topology/chokepoint-bindings.json`，含 `CP_SUEZ` / `CP_BAB` 耦合、MARNET 通道映射与乌克兰默认禁飞区）、83 条欧亚与中东非陆铁走廊（`topology/land-corridors.json`）、全球港口/机场中文译名索引（`i18n/zh-names.json`）及世界国家边界（`geo/countries.geojson`）。
   - `geo-raw` 包：MARNET 海运航道网、全球港口、OurAirports、全球定期航线、FIR 空域边界与 Natural Earth 公路网（统一由参考仓清单校验与分包发布）。
-  - 本地仅保留 [data/curated/precompute-scenarios.json](data/curated/precompute-scenarios.json)（5 组预计算咽喉受阻场景）。
+  - `topology/transfer-hubs.json` 提供海运枢纽分级、按优先级排列的海空联运港机配对和应急港口侧别。编译图的港口节点可通过 `sideOf` 按咽喉锚点查询侧别。
+  - 本地保留预计算场景和参考锚点的路由兼容规则，维持已有港口、机场的候选资格和路由坐标。
 
 ## 节点编号规范（复用国际标准代码）
 
@@ -36,8 +37,10 @@
 
 ## 快速开始
 
+v1.2.0 发布前，在上游数据仓运行 `npm test` 生成 `dist/`，再在本仓导出 `SUPPLY_REF_DIR=../supply-network-reference/dist` 联调。发布后可用 `SUPPLY_REF_VERSION=v1.2.0 npm run fetch:data` 同步已发布数据。下载器核对每个内容文件的 SHA-256，通过后才替换本地数据目录。
+
 ```bash
-# 1. 下载公开数据集到 data/raw/
+# 1. 同步参考数据到 data/supply-network-reference/
 npm run fetch:data
 
 # 2. 编译版本化多式联运图谱到 data/compiled/

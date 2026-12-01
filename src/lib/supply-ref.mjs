@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -80,7 +81,7 @@ export function anchorToShortId(anchor) {
 }
 
 /**
- * Load v1.1.0 core + topology + optional geo-raw metadata from supply-network-reference.
+ * Load core + topology from supply-network-reference, including v1.2.0 transfer hubs.
  */
 export async function loadSupplyRef(rootDir) {
   const dir = resolveSupplyRefDir(rootDir);
@@ -88,20 +89,25 @@ export async function loadSupplyRef(rootDir) {
     anchors,
     sites,
     lanes,
-    manifest,
+    manifestBytes,
     portGroups,
     chokepointBindings,
     landCorridors,
     zhNames,
+    transferHubs,
   ] = await Promise.all([
     readFile(join(dir, 'anchors.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'sites.json'), 'utf8').then(JSON.parse),
     readFile(join(dir, 'lanes.json'), 'utf8').then(JSON.parse),
-    readFile(join(dir, 'manifest.json'), 'utf8').then(JSON.parse).catch(() => null),
+    readFile(join(dir, 'manifest.json')),
     readFile(join(dir, 'port-groups.json'), 'utf8').then(JSON.parse).catch(() => ({})),
     readFile(join(dir, 'topology', 'chokepoint-bindings.json'), 'utf8').then(JSON.parse).catch(() => null),
     readFile(join(dir, 'topology', 'land-corridors.json'), 'utf8').then(JSON.parse).catch(() => null),
     readFile(join(dir, 'i18n', 'zh-names.json'), 'utf8').then(JSON.parse).catch(() => ({})),
+    readFile(join(dir, 'topology', 'transfer-hubs.json'), 'utf8').then(JSON.parse).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      throw new Error(`Missing topology/transfer-hubs.json in ${dir}. Supply-network-reference v1.2.0+ with the topology pack is required.`, { cause: error });
+    }),
   ]);
 
   let rawDir = null;
@@ -116,11 +122,13 @@ export async function loadSupplyRef(rootDir) {
     anchors,
     sites,
     lanes,
-    manifest,
+    manifest: JSON.parse(manifestBytes),
+    manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
     portGroups,
     chokepointBindings,
     landCorridors,
     zhNames,
+    transferHubs,
     countriesGeoPath: join(dir, 'geo', 'countries.geojson'),
     rawDir,
   };

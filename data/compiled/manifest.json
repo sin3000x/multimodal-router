@@ -1,6 +1,6 @@
 {
-  "graphVersion": "81ab3e0a4042",
-  "builtAt": "2026-11-30T08:51:24.029Z",
+  "graphVersion": "517647be5d85",
+  "builtAt": "2026-12-01T01:07:09.215Z",
   "sources": {
     "marnet_searoute": {
       "bytes": 747209,
@@ -27,9 +27,10 @@
       "mtime": "2026-11-30T03:02:56.577Z"
     },
     "supply_network_reference": {
-      "version": "1.1.0",
+      "version": "1.2.0",
+      "manifestSha256": "ba9d3d6deee1420ac36fe9357ec62254b4cda9c08e7a495348e634851d190561",
       "generatedAt": null,
-      "anchors": 549,
+      "anchors": 577,
       "lanes": 87
     }
   },
