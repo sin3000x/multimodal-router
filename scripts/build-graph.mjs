@@ -1057,6 +1057,7 @@ async function main() {
 
   // 4. Ingest global public ports directly under raw 5-char UN/LOCODE IDs
   const legacyCityUmbrellaCodes = new Set(['CNSZX', 'CNCAN']);
+  const sourceCodeCorrections = new Map([['EG|Ras Budran', 'EGRAB']]);
   let publicPortsLoaded = 0;
   let publicPortsSnapped = 0;
   for (const feature of portsRaw.features ?? []) {
@@ -1065,7 +1066,8 @@ async function main() {
     if (!Number.isFinite(rawLon) || !Number.isFinite(lat)) continue;
     const lon = normalizeLon(rawLon);
     const props = feature.properties ?? {};
-    const locode = typeof props.port === 'string' ? props.port.trim().toUpperCase() : '';
+    const rawLocode = typeof props.port === 'string' ? props.port.trim().toUpperCase() : '';
+    const locode = sourceCodeCorrections.get(`${rawLocode}|${props.name ?? ''}`) ?? rawLocode;
     if (!/^[A-Z]{2}[A-Z0-9]{3}$/.test(locode)) continue;
     if (legacyCityUmbrellaCodes.has(locode)) continue;
     publicPortsLoaded++;
@@ -1170,6 +1172,27 @@ async function main() {
     CNJID: '建德港',
   };
   const zhNames = supplyRef.zhNames ?? {};
+
+  // Propagate reference anchor aliases (including publicNetworkAnchors) and deprecated->replaced_by IDs
+  for (const reference of supplyRef.anchors) {
+    if (reference.deprecated && reference.replaced_by) {
+      const target = nodeByRefId.get(reference.replaced_by) ?? nodesById.get(shortRefId(reference.replaced_by));
+      if (target) {
+        const oldShort = shortRefId(reference.id);
+        const extraLegacy = [oldShort, reference.id].filter((v) => v && v !== target.id);
+        target.legacyIds = [...new Set([...(target.legacyIds ?? []), ...extraLegacy])];
+        target.aliases = [...new Set([...(target.aliases ?? []), ...extraLegacy, ...(reference.aliases ?? [])])];
+      }
+      continue;
+    }
+    if (publicNetworkAnchors.has(reference.id) && reference.aliases?.length) {
+      const target = nodeByRefId.get(reference.id) ?? nodesById.get(anchorToShortId(reference));
+      if (target) {
+        target.aliases = [...new Set([...(target.aliases ?? []), ...reference.aliases])];
+      }
+    }
+  }
+
   const nodes = [...nodesById.values()];
   const missingChineseNames = [];
   for (const node of nodes) {

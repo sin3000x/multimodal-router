@@ -981,3 +981,39 @@ test('Reference contract metadata, upstream_country, and Ukraine fallback box ar
   assert.ok(hkgNode?.refIds?.includes('city:HKHKG'));
   assert.ok(hkgNode?.refIds?.includes('port:HKHKG'));
 });
+
+test('Port code aliases, deprecated replacements, UNECE names, and source corrections resolve cleanly', () => {
+  const cases = [
+    ['AEFUJ', 'AEFJR'],
+    ['Al Fujayrah', 'AEFJR'],
+    ['EGSUE', 'EGSUZ'],
+    ['As Suways', 'EGSUZ'],
+    ['Sokhna Port', 'EGSOK'],
+    ['CNTXG', 'CNXIP'],
+    ['CNXGG', 'CNXIP'],
+    ['KRBUS', 'KRPUS'],
+    ['VNHCM', 'VNSGN'],
+    ['MYPKL', 'MYPKG'],
+    ['TWKAO', 'TWKHH'],
+    ['CNQDG', 'CNTAO'],
+    ['CNNBO', 'CNNGB'],
+    ['JOAQB', 'JOAQJ'],
+    ['AESHJ', 'AEMKH'],
+    ['OMMNQ', 'OMSTQ'],
+    ['EGRAB', 'EGRAB'],
+  ];
+
+  for (const [query, expectedId] of cases) {
+    const results = router.searchNodes({ q: query, limit: 3 });
+    assert.equal(
+      results[0]?.id,
+      expectedId,
+      `searchNodes(${JSON.stringify(query)}) expected top hit ${expectedId}, got ${JSON.stringify(results.map((r) => r.id))}`,
+    );
+  }
+
+  assert.equal(router.resolveNode('AEFUJ')?.id, 'AEFJR');
+  assert.equal(router.resolveNode('EGSUE')?.id, 'EGSUZ');
+  assert.equal(router.resolveNode('CNTXG')?.id, 'CNXIP');
+  assert.equal(router.resolveNode('EGRAB')?.id, 'EGRAB');
+});

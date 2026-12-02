@@ -1,6 +1,6 @@
 {
-  "graphVersion": "04e7d593a646",
-  "builtAt": "2026-12-01T08:05:30.453Z",
+  "graphVersion": "afe8c0222ca9",
+  "builtAt": "2026-12-02T01:32:58.497Z",
   "sources": {
     "marnet_searoute": {
       "bytes": 747209,
@@ -31,17 +31,17 @@
     },
     "supply_network_reference": {
       "version": "1.4.0",
-      "manifestSha256": "b2f5863d84bd8e939640370f61cefc7dc1eb0e695cd2f87924599cfe4fe472fa",
+      "manifestSha256": "7be3ee719c5d6a48908107537c496b3a0148c5e8ed92e035c2bc8b16ee0fb1e3",
       "generatedAt": null,
       "anchors": 577,
       "lanes": 87
     }
   },
   "counts": {
-    "nodesTotal": 7022,
+    "nodesTotal": 7023,
     "cities": 91,
-    "ports": 3435,
-    "snappedPorts": 3435,
+    "ports": 3436,
+    "snappedPorts": 3436,
     "airports": 3244,
     "chokepoints": 13,
     "firCount": 427,
@@ -61,12 +61,12 @@
     ],
     "airnetEdges": 28323,
     "landEdges": 83,
-    "publicPortsLoaded": 3959,
-    "publicPortsSnapped": 3463,
+    "publicPortsLoaded": 3960,
+    "publicPortsSnapped": 3464,
     "publicAirportsLoaded": 3244,
     "byStandard": {
       "IATA": 3244,
-      "UN/LOCODE": 3497,
+      "UN/LOCODE": 3498,
       "custom": 281
     }
   }
