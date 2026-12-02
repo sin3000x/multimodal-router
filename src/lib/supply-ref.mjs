@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export const DEFAULT_REF_REPO = process.env.SUPPLY_REF_REPO || 'sin3000x/supply-network-reference';
-export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.4.0';
+export const DEFAULT_REF_VERSION = process.env.SUPPLY_REF_VERSION || 'v1.4.1';
 export const DEFAULT_REF_PACKS = ['core', 'topology', 'geo-raw'];
 export const SUPPORTED_REF_PACKS = ['core', 'topology', 'geo-raw', 'catalog-ports', 'catalog-airports'];
 
