@@ -249,7 +249,7 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.equal(snapRes.status, 200);
     const snap = await snapRes.json();
     assert.ok(Array.isArray(snap.nodes) && snap.nodes.length >= 230);
-    assert.equal(snap.lanes.length, 87);
+    assert.equal(snap.lanes.length, 97);
     const nodeIds = new Set(snap.nodes.map((n) => n.id));
     for (const lane of snap.lanes) {
       for (const modeData of Object.values(lane.modes)) {

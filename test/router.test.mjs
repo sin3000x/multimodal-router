@@ -975,7 +975,9 @@ test('Reference contract metadata, upstream_country, and Ukraine fallback box ar
   assert.equal(precomputed.riskRadarSnapshot?.meta?.candidate_scope, 'algorithmic_candidates');
 
   const upstreamCnLanes = precomputed.riskRadarSnapshot.lanes.filter((l) => l.upstream_country === 'CN');
-  assert.equal(upstreamCnLanes.length, 26);
+  const expectedUpstreamCn = pairs.filter((p) => p.upstream_country === 'CN').length;
+  assert.ok(expectedUpstreamCn >= 29, `expected >=29 CN-upstream lanes, got ${expectedUpstreamCn}`);
+  assert.equal(upstreamCnLanes.length, expectedUpstreamCn);
 
   const hkgNode = precomputed.riskRadarSnapshot.nodes.find((n) => n.id === 'HKHKG');
   assert.ok(hkgNode?.refIds?.includes('city:HKHKG'));
