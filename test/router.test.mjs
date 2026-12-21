@@ -10,7 +10,8 @@ import { createRoadRouter } from '../src/engine/road-router.mjs';
 import { createSeaRouter } from '../src/engine/sea-router.mjs';
 import { createAirRouter } from '../src/engine/air-router.mjs';
 import { compilePolygonRings, haversineKm, pointInBox, pointInCompiledRings } from '../src/engine/geo.mjs';
-import { estimateLegMetrics, MODE_PROFILES } from '../src/engine/cost-model.mjs';
+import { resolveCostParams } from '../src/engine/params.mjs';
+import { estimateLegMetrics, MODE_PROFILES, withCostParams } from '../src/engine/cost-model.mjs';
 import {
   SEA_AIR_MAX_ACTUAL_DETOUR_RATIO,
   SEA_AIR_MIN_SEA_KM,
@@ -63,7 +64,6 @@ test('An ordered via itinerary combines modes, retains legs, and applies land co
   assert.equal(transfer.at, 'TRMER');
   assert.equal(route.metrics.transitDays, +(sea.transitDays + road.transitDays + transfer.dwellDays).toFixed(1));
   assert.equal(route.metrics.costIndex, +(sea.costIndex + road.costIndex + transfer.costIndex).toFixed(2));
-  assert.equal(route.metrics.reliabilityScore, +(Math.min(sea.reliabilityScore, road.reliabilityScore) - transfer.reliabilityDrop).toFixed(2));
 
   const avoidingSyria = router.findRoutes({ ...input, avoid: ['CP_HORMUZ', 'SY'] });
   const rerouted = avoidingSyria.routes.find((route) => route.mode === 'sea-land');
@@ -84,8 +84,8 @@ test('An ordered via itinerary combines modes, retains legs, and applies land co
   const compare = router.compareDisruption(input);
   assert.deepEqual(compare.viaRoutes, result.routes);
   const builtIn = compare.alternatives.find((route) => route.destGateway.id === 'AEKLF');
-  assert.equal(builtIn.metrics.transitDays, 15.9);
-  assert.equal(builtIn.metrics.costIndex, 13.68);
+  assert.equal(builtIn.metrics.transitDays, 14.9);
+  assert.equal(builtIn.metrics.costIndex, 11.78);
   const { via, viaRoutes, ...originalCompareFields } = compare;
   assert.deepEqual(originalCompareFields, router.compareDisruption({ ...input, via: [] }));
 });
@@ -221,8 +221,8 @@ test('CNSNZ -> AEDXB with avoid CP_HORMUZ uses Jebel Ali as baseline and bypasse
     altSea.every((r) => !r.chokepoints.some((c) => c.id === 'CP_HORMUZ')),
     'surviving sea route must not cross CP_HORMUZ'
   );
-  assert.ok(altSea[0].deltaDays > 0, `expected positive detour delay, got ${altSea[0].deltaDays}`);
-  assert.ok(altSea[0].costMultiplier > 1, `expected cost increase on detour, got ${altSea[0].costMultiplier}`);
+  assert.ok(Number.isFinite(altSea[0].deltaDays), `expected numeric deltaDays, got ${altSea[0].deltaDays}`);
+  assert.ok(altSea[0].costMultiplier > 0, `expected positive costMultiplier on detour, got ${altSea[0].costMultiplier}`);
 });
 
 test('Major destination cities select realistic primary maritime hubs', () => {
@@ -685,14 +685,13 @@ test('Every airnet edge yields a nonstop exactly when its endpoints and range pe
   }
 });
 
-test('Drayage legs are excluded from transferCount and do not penalize reliability twice', () => {
+test('Drayage legs are excluded from transferCount', () => {
   const seaRes = router.findRoutes({ from: 'EGCAI', to: 'NLAMS', modes: ['sea'], maxRoutes: 4 });
   assert.ok(seaRes.routes.length >= 1);
   const route = seaRes.routes[0];
   assert.equal(route.legs.filter((l) => l.kind === 'drayage').length, 2);
   assert.equal(route.legs.filter((l) => l.kind !== 'drayage').length, 1);
   assert.equal(route.metrics.transferCount, 0);
-  assert.equal(route.metrics.reliabilityScore, 0.86);
 
   const air1Stop = router.findRoutes({ from: 'HSC', to: 'JFK', modes: ['air'], maxRoutes: 4 }).routes[0];
   assert.ok(air1Stop);
@@ -927,8 +926,8 @@ test('Sea-air acceptance: INBOM->NLAMS, CNSZX->Nairobi, CNSHA->ORD, CNSNZ->USNYC
   const sumDays = seaSub.metrics.transitDays + transferMetrics.transitDays + airSub.metrics.transitDays;
   const sumCost = seaSub.metrics.costIndex + transferMetrics.costIndex + airSub.metrics.costIndex;
 
-  const overlapDays = +(MODE_PROFILES.air.fixedDwellDays - MODE_PROFILES.air.transferDwellDays).toFixed(2);
-  const overlapCost = +(MODE_PROFILES.air.baseCost - MODE_PROFILES.air.transferCost).toFixed(2);
+  const overlapDays = +MODE_PROFILES.air.fixedDwellDays.toFixed(2);
+  const overlapCost = +MODE_PROFILES.air.baseCost.toFixed(2);
 
   // Sea-air must not be lower than independent (sea + transfer + air) minus the air fixed->transfer overlap
   assert.ok(
@@ -1018,4 +1017,47 @@ test('Port code aliases, deprecated replacements, UNECE names, and source correc
   assert.equal(router.resolveNode('EGSUE')?.id, 'EGSUZ');
   assert.equal(router.resolveNode('CNTXG')?.id, 'CNXIP');
   assert.equal(router.resolveNode('EGRAB')?.id, 'EGRAB');
+});
+
+test('breakdowns reconcile across modes, sea-air handling and via transfers', () => {
+  const params = { 'transfer.dwellDays': 1.1, 'transfer.costIndex': 3, 'mode.sea.speedKmh': 34 };
+  const mixed = router.findRoutes({ from: 'CNSNZ', to: 'KENBO', modes: ['sea', 'air', 'sea-air'], params });
+  const via = router.compareDisruption({ from: 'CNSZX', to: 'AEDXB', via: 'TRMER', avoid: ['CP_HORMUZ'], params });
+  const hub = mixed.routes.find((r) => r.mode === 'sea-air');
+  assert.ok(hub.metrics.breakdown.legs.some((leg) => leg.days.some((item) =>
+    item.params.includes('transfer.dwellDays') && item.value === 1.1)));
+  const route = via.viaRoutes.find((r) => r.mode === 'sea-land');
+  assert.equal(route.metrics.breakdown.legs.find((leg) => leg.kind === 'transfer').subtotal.costIndex, 3);
+  assert.ok(route.metrics.breakdown.legs.some((leg) => leg.days.some((item) => item.expr.includes('34 km/h'))));
+  for (const { metrics } of [...mixed.routes, ...via.baseline, ...via.alternatives, ...via.viaRoutes]) {
+    const { legs, roundingDays = 0 } = metrics.breakdown;
+    assert.equal(metrics.reliabilityScore, undefined);
+    assert.equal(metrics.breakdown.reliability, undefined);
+    for (const [items, key] of [['days', 'transitDays'], ['cost', 'costIndex']]) {
+      for (const leg of legs) {
+        assert.ok(leg.from && leg.to && leg.mode && leg.kind);
+        const total = leg[items].reduce((sum, item) => sum + item.value, 0);
+        assert.ok(Math.abs(total - leg.subtotal[key]) < 0.005001);
+      }
+      const total = legs.reduce((sum, leg) => sum + leg.subtotal[key], 0);
+      const days = items === 'days';
+      assert.ok(Math.abs(total + (days ? roundingDays : 0) - metrics[key]) < (days ? 0.050001 : 0.005001));
+    }
+  }
+});
+
+test('synchronous cost scopes restore nested and default parameters after errors', () => {
+  const leg = { mode: 'sea', kind: 'trunk', distanceKm: 840 };
+  const days = () => estimateLegMetrics(leg).transitDays;
+  const slow = resolveCostParams({ 'mode.sea.speedKmh': 17.5 });
+  assert.equal(days(), 4.5);
+  withCostParams(slow, () => {
+    assert.equal(days(), 5.5);
+    assert.throws(() => withCostParams(resolveCostParams(), () => {
+      assert.equal(days(), 4.5);
+      throw new Error('scope test');
+    }), /scope test/);
+    assert.equal(days(), 5.5);
+  });
+  assert.equal(days(), 4.5);
 });

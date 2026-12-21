@@ -1,3 +1,4 @@
+import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
 import { borderPenalty, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
@@ -97,7 +98,7 @@ export function createLandRouter(graph) {
       const bp =
         edge.mode === 'road' && fromNode?.country && toNode?.country && fromNode.country !== toNode.country
           ? borderPenalty(fromNode.country, toNode.country)
-          : { days: 0, cost: 0, reliabilityDrop: 0 };
+          : { days: 0, cost: 0 };
 
       const prevLeg = legs[legs.length - 1];
       if (prevLeg && prevLeg.mode === edge.mode && prevLeg.corridor === edge.corridor) {
@@ -109,9 +110,9 @@ export function createLandRouter(graph) {
           prevLeg.geometry.push(...appendPts);
         }
         const prevOpt = legOptions[legOptions.length - 1];
+        prevOpt.borderTypes.push(...(bp.types ?? []));
         prevOpt.borderDays += bp.days;
         prevOpt.borderCost += bp.cost;
-        prevOpt.reliabilityDrop += bp.reliabilityDrop;
       } else {
         legs.push({
           kind: edge.mode === 'road' && hasRail ? 'drayage' : 'trunk',
@@ -133,9 +134,8 @@ export function createLandRouter(graph) {
           }),
         });
         legOptions.push({
-          borderDays: bp.days,
+          borderTypes: bp.types ?? [], borderDays: bp.days,
           borderCost: bp.cost,
-          reliabilityDrop: bp.reliabilityDrop,
         });
       }
     }
@@ -159,7 +159,7 @@ export function createLandRouter(graph) {
   }
 
   return function routeLand(originNode, destNode, {
-    avoidSet = new Set(), includeGeometry = false, maxAlternatives = 4, blocksCountryPath,
+    avoidSet = new Set(), includeGeometry = false, maxAlternatives = SEARCH_PARAMS.landSearch.maxAlternatives, blocksCountryPath,
   } = {}) {
     const results = new Map();
     const coords = (node) => [node.lon, node.lat];
@@ -227,7 +227,7 @@ export function createLandRouter(graph) {
         if (edge.mode === 'road') continue;
         const key = edge.baseId ?? edge.id;
         const toNode = nodeById.get(edge.to);
-        const weight = toNode?.type === 'rail_border' || toNode?.type === 'sea_area' ? 2.6 : 1.35;
+        const weight = toNode?.type === 'rail_border' || toNode?.type === 'sea_area' ? SEARCH_PARAMS.landSearch.borderEdgePenalty : SEARCH_PARAMS.landSearch.trunkEdgePenalty;
         penalties.set(key, (penalties.get(key) ?? 1) * weight);
       }
     }
@@ -238,8 +238,8 @@ export function createLandRouter(graph) {
     if (!hasRoadResult) {
       const sameCountry = Boolean(originNode.country && originNode.country === destNode.country);
       const maxAllowedKm = sameCountry
-        ? Math.min(6000, Math.max(2200, directKm * 14))
-        : Math.min(5000, Math.max(900, directKm * 7.5));
+        ? Math.min(SEARCH_PARAMS.landSearch.sameCountryRoadMaxKm, Math.max(2200, directKm * 14))
+        : Math.min(SEARCH_PARAMS.landSearch.crossBorderRoadMaxKm, Math.max(900, directKm * 7.5));
       const roadPath = findRoadPath(originNode, destNode, {
         maxRoadKm: maxAllowedKm,
         includeGeometry,
@@ -263,9 +263,9 @@ export function createLandRouter(graph) {
         ];
         const legOptions = [
           {
+            borderTypes: roadPath.border?.types,
             borderDays: roadPath.border?.days ?? 0,
             borderCost: roadPath.border?.cost ?? 0,
-            reliabilityDrop: roadPath.border?.reliabilityDrop ?? 0,
           },
         ];
         const metrics = scoreRoute('road', legs, { legOptions });
@@ -287,7 +287,7 @@ export function createLandRouter(graph) {
 
     // 3. Direct short-haul regional road fallback when roadnet is unavailable or endpoints are unsnapped
     if (
-      directKm <= 350 &&
+      directKm <= SEARCH_PARAMS.landSearch.shortHaulKm &&
       results.size === 0 &&
       (!graph.roadnet || (originNode.roadVertexId == null && destNode.roadVertexId == null)) &&
       !blocksCountryPath?.([coords(originNode), coords(destNode)]) &&
@@ -331,7 +331,7 @@ export function createLandRouter(graph) {
     if (list.length > 0) {
       const bestDays = list[0].metrics.transitDays;
       for (let i = 0; i < list.length; i++) {
-        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= bestDays + 2.5 ? 'primary' : 'alternative';
+        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= bestDays + SEARCH_PARAMS.landSearch.primaryBandDays ? 'primary' : 'alternative';
       }
     }
     return list;

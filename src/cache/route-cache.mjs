@@ -1,3 +1,4 @@
+import { normalizeParamOverrides } from '../engine/params.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -5,9 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { viaTokens } from '../engine/via-router.mjs';
 
 // Routing changes can invalidate cached results even when the graph is unchanged.
-const ROUTING_VERSION = 13;
+const ROUTING_VERSION = 14;
 
 function canonicalParams(params = {}) {
+  const costParams = normalizeParamOverrides(params.params);
   const normList = (v) =>
     [...new Set((Array.isArray(v) ? v : String(v ?? '').split(',')).map((s) => s.trim()).filter(Boolean))].sort();
   return {
@@ -18,6 +20,7 @@ function canonicalParams(params = {}) {
     avoid: normList(params.avoid ?? []),
     maxRoutes: Number(params.maxRoutes ?? 8),
     includeGeometry: Boolean(params.includeGeometry),
+    ...(Object.keys(costParams).length && { costParams }),
   };
 }
 

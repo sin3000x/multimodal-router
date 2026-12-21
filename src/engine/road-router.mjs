@@ -231,7 +231,7 @@ export function createRoadRouter(graph) {
 
     let roadDistanceKm = 0;
     const roadCoords = [];
-    const border = { days: 0, cost: 0, reliabilityDrop: 0 };
+    const border = { days: 0, cost: 0 };
     let prevCc = fromNode.country || '';
 
     for (const step of steps) {
@@ -240,9 +240,9 @@ export function createRoadRouter(graph) {
       const edgeCc = edge.cc || '';
       if (edgeCc && prevCc && edgeCc !== prevCc) {
         const bp = borderPenalty(prevCc, edgeCc);
+        (border.types ??= []).push(...bp.types);
         border.days += bp.days;
         border.cost += bp.cost;
-        border.reliabilityDrop += bp.reliabilityDrop;
       }
       if (edgeCc) prevCc = edgeCc;
 
@@ -257,9 +257,9 @@ export function createRoadRouter(graph) {
 
     if (toNode.country && prevCc && toNode.country !== prevCc) {
       const bp = borderPenalty(prevCc, toNode.country);
+      (border.types ??= []).push(...bp.types);
       border.days += bp.days;
       border.cost += bp.cost;
-      border.reliabilityDrop += bp.reliabilityDrop;
     }
 
     const totalKm = +(roadDistanceKm + startSnap.snapKm * 1.2 + endSnap.snapKm * 1.2).toFixed(1);

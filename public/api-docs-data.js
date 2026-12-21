@@ -49,6 +49,10 @@ const ROUTE_COMMON_PARAMS = [
     defaultValue: 'false',
     desc: '是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。',
   },
+  {
+    name: 'params', type: 'object', required: false, defaultValue: '{}',
+    desc: '本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界或可靠度下限高于上限返回 400。',
+  },
 ];
 
 const VIA_PARAM = {
@@ -77,9 +81,12 @@ export const API_ENDPOINTS = [
       { name: 'avoid', type: 'string[]', desc: '本次生效的避让 ID 列表。' },
       { name: 'via', type: 'string[]', desc: '指定中转时返回，按请求顺序列出归一化节点 ID。' },
       { name: 'countsByMode', type: 'object', desc: '各运输方式命中的候选路径数量。指定 via 时还包含实际拼接出的运输组合。' },
-      { name: 'routes[]', type: 'object[]', desc: '候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。' },
+      { name: 'routes[]', type: 'object[]', desc: '候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转））、signature。' },
       { name: 'routes[].legs[]（空运）', type: 'object[]', desc: 'passages 按飞行方向列出名义大圆首次命中的暴露空域。用于绕行估算的空域见 detouredAround，且从 passages 和路线 chokepoints 中移除。detourEstimated 为 true 时，geometry 仍是名义大圆，distanceKm 已含各空域绕行系数的加法叠加。' },
-      { name: 'routes[].segments / transfers', type: 'object[]', desc: '指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。可靠度取各段最低值，再减换装扣分。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。' },
+      { name: 'routes[].segments / transfers', type: 'object[]', desc: '指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。' },
+      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。' },
+      { name: 'meta.modelVersion', type: 'string', desc: '评分与寻路参数版本。' },
+      { name: 'meta.overrides', type: 'object', desc: '实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。' },
       { name: 'meta.cache', type: 'object', desc: '缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。' },
     ],
     responseSample: {
@@ -101,7 +108,7 @@ export const API_ENDPOINTS = [
           metrics: { distanceKm: 18520.4, transitDays: 31.2, costIndex: 1.0 },
         },
       ],
-      meta: { cache: { hit: true, layer: 'memory', key: 'e7a1...' } },
+      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: true, layer: 'memory', key: 'e7a1...' } },
     },
   },
   {
@@ -135,6 +142,9 @@ export const API_ENDPOINTS = [
       { name: 'landSubstitutions[]', type: 'object[]', desc: '铁路/公路等陆路替代方案，同样附加 deltaDays 与 costMultiplier。' },
       { name: 'via / viaRoutes[]', type: 'string[] / object[]', desc: '指定 via 时返回归一化的中转点和按避让条件计算的途经方案，供与 alternatives、landSubstitutions 并列对比。' },
       { name: 'impactSummary', type: 'object', desc: '影响汇总：affectedBaselineRoutes、totalBaselineRoutes、seaCutOff、seaDetoured、survivingSeaCount、bestAlternativeDays、bestLandDays。' },
+      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。' },
+      { name: 'meta.modelVersion', type: 'string', desc: '评分与寻路参数版本。' },
+      { name: 'meta.overrides', type: 'object', desc: '实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。' },
       { name: 'meta.cache', type: 'object', desc: '缓存命中信息。' },
     ],
     responseSample: {
@@ -153,7 +163,27 @@ export const API_ENDPOINTS = [
         bestAlternativeDays: 38.6,
         bestLandDays: 20.0,
       },
-      meta: { cache: { hit: false, layer: 'miss', key: 'a41d...' } },
+      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: false, layer: 'miss', key: 'a41d...' } },
+    },
+  },
+  {
+    id: 'modelParams',
+    group: 'core',
+    method: 'GET',
+    methods: ['GET'],
+    path: '/v1/model/params',
+    title: '模型参数',
+    summary: '查询可调估算参数与计算公式（运输方式、跨境清关与联运换装）。示例仅展示部分字段。',
+    params: [],
+    responseFields: [
+      { name: 'modelVersion', type: 'string', desc: '模型版本。' },
+      { name: 'costUnit', type: 'string', desc: '成本指数为相对估算值，非货币，实际以 LSP 及清关资源确认为准。' },
+      { name: 'groups[]', type: 'object[]', desc: '分组含 id、section、label、description 和 params[]。参数含 key、group、label、unit、default、description、adjustable、min 和 max（含端点）。' },
+      { name: 'formulas[]', type: 'object[]', desc: '干线、短驳与口岸、方案合计公式。' },
+    ],
+    responseSample: {
+      modelVersion: '2026.12-params-2',
+      groups: [{ id: 'mode', params: [{ key: 'mode.sea.speedKmh', default: 35, adjustable: true, min: 1, max: 2000 }] }],
     },
   },
   {
@@ -488,8 +518,10 @@ export function buildRequestSpec(endpoint, state = {}, origin = 'http://127.0.0.
   if (endpoint.id === 'routes' || endpoint.id === 'compare') {
     if (method === 'POST') {
       body = { from, to, modes, avoid, maxRoutes, includeGeometry };
+      if (route.params) body.params = route.params;
       if (via.length) body.via = route.via;
     } else {
+      if (route.params) url.searchParams.set('params', JSON.stringify(route.params));
       url.searchParams.set('from', from);
       url.searchParams.set('to', to);
       url.searchParams.set('modes', modes.join(','));

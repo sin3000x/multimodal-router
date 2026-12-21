@@ -1,18 +1,19 @@
+import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
-import { SEA_AIR_TRANSFER_PROFILE, scoreRoute } from './cost-model.mjs';
+import { scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 
 // Substantial sea-leg thresholds: reject short feeder sea hops followed by long-haul air
 // (e.g. PVG 1547 km / 13% or SIN 2696 km / 24% on CNSNZ->KENBO) while keeping legitimate
 // Middle East hubs on shorter corridors (e.g. INBOM->NLAMS via DXB 2151 km / 29%).
-export const SEA_AIR_MIN_SEA_KM = 2000;
-export const SEA_AIR_MIN_SEA_SHARE = 0.25;
+export const SEA_AIR_MIN_SEA_KM = SEARCH_PARAMS.seaAirSearch.minSeaKm;
+export const SEA_AIR_MIN_SEA_SHARE = SEARCH_PARAMS.seaAirSearch.minSeaShare;
 // Loose actual-distance detour guard: East China -> Hamburg via DXB measures ~1.82
 // (legitimate sea-air corridor around Malacca/Sri Lanka), so 2.0 blocks extreme detours
 // (> 2.0, e.g. CNSNZ->KENBO via IST 2.096, CNSHA->ORD via IST 2.092 / AMS 2.316) while
 // sea-share, bracket, and Pareto do the rest.
-export const SEA_AIR_MAX_ACTUAL_DETOUR_RATIO = 2.0;
-const ROAD_CIRCUITY = 1.25;
+export const SEA_AIR_MAX_ACTUAL_DETOUR_RATIO = SEARCH_PARAMS.seaAirSearch.maxActualDetourRatio;
+const ROAD_CIRCUITY = SEARCH_PARAMS.seaSearch.roadCircuity;
 
 function buildEligibleHubs(graph) {
   const transfers = graph.seaAirTransfers;
@@ -63,7 +64,7 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
   ) {
     if (!hubs.length || originNode.id === destNode.id) return [];
     const directKm = haversineKm(originNode.lon, originNode.lat, destNode.lon, destNode.lat);
-    if (directKm < 800) return [];
+    if (directKm < SEARCH_PARAMS.seaAirSearch.minDirectKm) return [];
 
     const bestSea = routeSea(originNode, destNode, { avoidSet, includeGeometry: false })[0] ?? null;
     const bestAir = routeAir(originNode, destNode, { avoidSet, includeGeometry: false })[0] ?? null;
@@ -78,8 +79,8 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
 
       const dSea = haversineKm(originNode.lon, originNode.lat, port.lon, port.lat);
       const dAir = haversineKm(airport.lon, airport.lat, destNode.lon, destNode.lat);
-      if (dSea < 500 || dAir < 500) continue;
-      if ((dSea + dAir) / Math.max(200, directKm) > 1.65) continue;
+      if (dSea < SEARCH_PARAMS.seaAirSearch.minLegKm || dAir < SEARCH_PARAMS.seaAirSearch.minLegKm) continue;
+      if ((dSea + dAir) / Math.max(200, directKm) > SEARCH_PARAMS.seaAirSearch.prefilterDetour) continue;
 
       const seaRoutes = routeSea(originNode, port, { avoidSet, includeGeometry });
       const seaRoute = seaRoutes.find((r) => r.originGateway.id !== port.id);
@@ -133,14 +134,13 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
       // 2. Hub fixed handling overlap: scoreRoute treats the first air trunk leg as isTransfer=true
       //    (mainLegIndex > 0), switching its fixed handling from fixedDwellDays/baseCost (1.2d / 4.0)
       //    to transferDwellDays/transferCost (0.6d / 2.5), a 0.6d / 1.5 cost reduction because
-      //    air-origin acceptance/build-up is already covered by SEA_AIR_TRANSFER_PROFILE.
+      //    air-origin acceptance/build-up is already covered by the port-to-airport transfer.
       const seaLegOptions = seaRoute.legOptions ?? seaRoute.legs.map(() => ({}));
       const airLegOptions = airRoute.legOptions ?? airRoute.legs.map(() => ({}));
       const legOptions = [
         ...seaLegOptions,
         {
           isSeaAirTransfer: true,
-          reliabilityDrop: SEA_AIR_TRANSFER_PROFILE.reliabilityDrop,
         },
         ...airLegOptions,
       ];

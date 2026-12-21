@@ -1,4 +1,5 @@
-import { transferProfile } from './cost-model.mjs';
+import { SEARCH_PARAMS } from './params.mjs';
+import { transferBreakdown, transferProfile } from './cost-model.mjs';
 
 export const COORDINATE_PATTERN = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
 
@@ -9,9 +10,9 @@ export function viaTokens(via) {
   return via.split(',').map((value) => value.trim());
 }
 
-const SEGMENT_CANDIDATES_PER_MODE = 2;
+const SEGMENT_CANDIDATES_PER_MODE = SEARCH_PARAMS.viaSearch.segmentCandidatesPerMode;
 const routeMode = (mode) => mode === 'road' || mode === 'rail' ? 'land' : mode;
-const compareOptions = (a, b) => a.days - b.days || a.cost - b.cost || b.reliability - a.reliability;
+const compareOptions = (a, b) => a.days - b.days || a.cost - b.cost;
 
 function segmentCandidates(routes) {
   const counts = new Map();
@@ -39,11 +40,27 @@ function appendSegment(option, route, from, to) {
     routes: [...(option?.routes ?? []), route],
     segments: [...(option?.segments ?? []), { from, to, mode, modeLabel, metrics, legs }],
     transfers,
+    boundaries: [...(option?.boundaries ?? []), changeMode ? transfers.at(-1) : null],
     exitMode,
     days: (option?.days ?? 0) + metrics.transitDays + (transfer?.dwellDays ?? 0),
     cost: (option?.cost ?? 0) + metrics.costIndex + (transfer?.costIndex ?? 0),
-    reliability: Math.min(option?.reliability ?? 1, metrics.reliabilityScore),
   };
+}
+
+function viaBreakdown(option, points) {
+  const legs = [];
+  let roundingDays = 0;
+  for (const [i, { metrics }] of option.segments.entries()) {
+    const transfer = option.boundaries[i];
+    if (transfer) {
+      const name = points[i].name_zh || points[i].name_en || points[i].id;
+      legs.push(transferBreakdown(transfer, name));
+    }
+    const segmentLegs = metrics.breakdown.legs;
+    legs.push(...segmentLegs);
+    roundingDays += metrics.transitDays - segmentLegs.reduce((sum, leg) => sum + leg.subtotal.transitDays, 0);
+  }
+  return { legs, roundingDays: +roundingDays.toFixed(2) };
 }
 
 export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) {
@@ -73,7 +90,7 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
     const { routes, segments, transfers } = option;
     const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
     const sum = (key) => segments.reduce((total, segment) => total + segment.metrics[key], 0);
-    const reliabilityDrop = transfers.reduce((total, transfer) => total + transfer.reliabilityDrop, 0);
+    const breakdown = viaBreakdown(option, points);
     const joinPaths = (arrays, key) => arrays.reduce((path, part) => {
       const sharesBoundary = path.length && key(path.at(-1)) === key(part[0]);
       path.push(...(sharesBoundary ? part.slice(1) : part));
@@ -100,7 +117,7 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
         transitDays: +option.days.toFixed(1),
         costIndex: +option.cost.toFixed(2),
         transferCount: sum('transferCount') + transfers.length,
-        reliabilityScore: +Math.max(0.4, option.reliability - reliabilityDrop).toFixed(2),
+        breakdown,
       },
       signature: routes.map((route) => route.signature).join('|'),
     });

@@ -1,3 +1,4 @@
+import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
 import { borderPenalty, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
@@ -42,7 +43,20 @@ class MinHeap {
   }
 }
 
-const ROAD_CIRCUITY = 1.25;
+function gatewayRankPenalty(og, dg) {
+  let p = 0;
+  const dt = dg.port.portTier ?? 3;
+  if (dt === 2) p += dg.isHomePort ? 0.2 : 0.55;
+  else if (dt >= 3 || dg.isSecondary) p += 1.0;
+  const ot = og.port.portTier ?? 3;
+  if (!og.isHomePort && ot === 2) p += 0.3;
+  else if (!og.isHomePort && ot >= 3) p += 0.6;
+  if (og.isRemoteAlternate) p += 0.6;
+  if (dg.isRemoteAlternate) p += 0.6;
+  return p;
+}
+
+const ROAD_CIRCUITY = SEARCH_PARAMS.seaSearch.roadCircuity;
 
 export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGroups = {}) {
   const { findRoadPath } = createRoadRouter(graph);
@@ -211,16 +225,16 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
 
       let railKm = 0;
       const drayageCoords = [];
-      const border = { days: 0, cost: 0, reliabilityDrop: 0 };
+      const border = { days: 0, cost: 0 };
       for (const edge of edgesPath) {
         if (edge.mode === 'rail') railKm += edge.distanceKm;
         const fn = nodeById.get(edge.from);
         const tn = nodeById.get(edge.to);
         if (edge.mode === 'road' && fn?.country && tn?.country && fn.country !== tn.country) {
           const bp = borderPenalty(fn.country, tn.country);
+          (border.types ??= []).push(...bp.types);
           border.days += bp.days;
           border.cost += bp.cost;
-          border.reliabilityDrop += bp.reliabilityDrop;
         }
         const pts = edge.coords
           ? edge.coords
@@ -244,13 +258,13 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
         border,
         preferred: true,
         isHomePort: false,
-        isRemoteAlternate: drayageMode !== 'rail' && totalKm > 60,
+        isRemoteAlternate: drayageMode !== 'rail' && totalKm > SEARCH_PARAMS.seaSearch.remoteAlternateKm,
         score: gatewayRankScore(totalKm, port, false) - (drayageMode === 'rail' ? 60 : 0),
       };
     });
   }
 
-  function selectGatewayPorts(node, { maxDistanceKm = 260, limit = 4, avoidSet } = {}) {
+  function selectGatewayPorts(node, { maxDistanceKm = 260, limit = SEARCH_PARAMS.seaSearch.destGatewayLimit, avoidSet } = {}) {
     if (node.type === 'port' && node.marnetVertexId != null) {
       return [
         {
@@ -290,7 +304,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
             drayageMode: 'road',
             viaCorridor: null,
             drayageCoords: null,
-            border: { days: 0, cost: 0, reliabilityDrop: 0 },
+            border: { days: 0, cost: 0 },
             preferred: true,
             isHomePort: true,
             isRemoteAlternate: false,
@@ -324,7 +338,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
           border: borderPenalty(node.country, target.country),
           preferred: true,
           isHomePort,
-          isRemoteAlternate: !isHomePort && edge.mode !== 'rail' && edge.distanceKm > 60,
+          isRemoteAlternate: !isHomePort && edge.mode !== 'rail' && edge.distanceKm > SEARCH_PARAMS.seaSearch.remoteAlternateKm,
           isQualified: true,
           score: gatewayRankScore(straightKm, target, isHomePort) - (edge.mode === 'rail' ? 40 : 0),
         });
@@ -356,7 +370,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
           border: borderPenalty(node.country, port.country),
           preferred: isQualified,
           isHomePort,
-          isRemoteAlternate: !isHomePort && d > 60,
+          isRemoteAlternate: !isHomePort && d > SEARCH_PARAMS.seaSearch.remoteAlternateKm,
           isQualified,
           score,
         });
@@ -402,7 +416,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
 
     // 3. Multi-hop corridor fallback for landlocked inland cities/hubs (e.g. Kampala -> Mombasa)
     if (out.length === 0) {
-      const corridorPorts = findCorridorPorts(node, 2400, avoidSet).sort((a, b) => a.score - b.score);
+      const corridorPorts = findCorridorPorts(node, SEARCH_PARAMS.seaSearch.corridorMaxKm, avoidSet).sort((a, b) => a.score - b.score);
       for (const item of corridorPorts) {
         if (out.length >= 2) break;
         if (seenVertices.has(item.port.marnetVertexId)) continue;
@@ -411,13 +425,13 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       }
     }
 
-    // Fallback: if landlocked and no corridor/nearby port, widen search to 900 km major ports
+    // Fallback: if landlocked and no corridor/nearby port, search for more distant major ports
     if (out.length === 0) {
       const fallback = [];
       for (const port of ports) {
         if ((!port.isMajor && !port.curated) || avoidSet?.has(port.id)) continue;
         const d = haversineKm(node.lon, node.lat, port.lon, port.lat);
-        if (d <= 900) fallback.push({ port, drayageKm: +d.toFixed(1) });
+        if (d <= SEARCH_PARAMS.seaSearch.landlockedFallbackKm) fallback.push({ port, drayageKm: +d.toFixed(1) });
       }
       fallback.sort((a, b) => a.drayageKm - b.drayageKm);
       const overland = fallback.filter(
@@ -466,9 +480,9 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       });
       legOptions.push({
         isRemoteAlternate: Boolean(og.isRemoteAlternate),
+        borderTypes: og.border?.types,
         borderDays: og.border?.days ?? 0,
         borderCost: og.border?.cost ?? 0,
-        reliabilityDrop: og.border?.reliabilityDrop ?? 0,
       });
     }
 
@@ -518,9 +532,9 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       });
       legOptions.push({
         isRemoteAlternate: Boolean(dg.isRemoteAlternate),
+        borderTypes: dg.border?.types,
         borderDays: dg.border?.days ?? 0,
         borderCost: dg.border?.cost ?? 0,
-        reliabilityDrop: dg.border?.reliabilityDrop ?? 0,
       });
     }
 
@@ -577,8 +591,8 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
     destNode,
     { avoidSet = new Set(), includeGeometry = false, allowArctic = false } = {}
   ) {
-    const originGateways = selectGatewayPorts(originNode, { maxDistanceKm: 180, limit: 2, avoidSet });
-    const destGateways = selectGatewayPorts(destNode, { maxDistanceKm: 220, limit: 4, avoidSet });
+    const originGateways = selectGatewayPorts(originNode, { maxDistanceKm: SEARCH_PARAMS.seaSearch.originGatewayRadiusKm, limit: SEARCH_PARAMS.seaSearch.originGatewayLimit, avoidSet });
+    const destGateways = selectGatewayPorts(destNode, { maxDistanceKm: SEARCH_PARAMS.seaSearch.destGatewayRadiusKm, limit: SEARCH_PARAMS.seaSearch.destGatewayLimit, avoidSet });
     if (!originGateways.length || !destGateways.length) return [];
 
     // Expand coupled chokepoints if user blocked Suez or Bab-el-Mandeb
@@ -613,10 +627,12 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
         const totalSeaPlusDray = basePath.distanceKm + og.drayageKm + dg.drayageKm;
         if (totalSeaPlusDray < bestBaselineDist) bestBaselineDist = totalSeaPlusDray;
 
-        const isPrimary = oi === 0 && totalSeaPlusDray <= bestBaselineDist * 1.15;
+        const isPrimary = oi === 0 && totalSeaPlusDray <= bestBaselineDist * SEARCH_PARAMS.seaSearch.primaryDistanceBand;
+        const rankPenalty = gatewayRankPenalty(og, dg);
         candidates.push({
           ogPort: og.port,
           dgPort: dg.port,
+          rankPenalty,
           cpSig: [...basePath.passages].sort().join(','),
           candidate: buildSeaCandidate(originNode, destNode, og, dg, basePath, {
             includeGeometry,
@@ -639,8 +655,8 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
               ablated
             );
             if (!detourPath) continue;
-            // Ignore pointless detours that double back excessively (> 2.4x baseline)
-            if (detourPath.distanceKm > basePath.distanceKm * 2.4) continue;
+            // Ignore pointless detours that double back excessively
+            if (detourPath.distanceKm > basePath.distanceKm * SEARCH_PARAMS.seaSearch.detourMaxRatio) continue;
 
             const detourCandidate = buildSeaCandidate(originNode, destNode, og, dg, detourPath, {
               includeGeometry,
@@ -650,6 +666,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
             candidates.push({
               ogPort: og.port,
               dgPort: dg.port,
+              rankPenalty,
               cpSig: [...detourPath.passages].sort().join(','),
               candidate: detourCandidate,
             });
@@ -658,10 +675,10 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       }
     }
 
-    // Sort fastest first, then deduplicate routes that share the exact same chokepoints AND same metro port clusters (< 150 km)
+    // Sort fastest first using internal gateway preference, then deduplicate metro port clusters
     candidates.sort(
       (a, b) =>
-        a.candidate.metrics.transitDays - b.candidate.metrics.transitDays ||
+        (a.candidate.metrics.transitDays + a.rankPenalty) - (b.candidate.metrics.transitDays + b.rankPenalty) ||
         a.candidate.metrics.costIndex - b.candidate.metrics.costIndex ||
         a.candidate.metrics.distanceKm - b.candidate.metrics.distanceKm
     );
@@ -671,8 +688,8 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       const duplicateMetro = kept.some(
         (k) =>
           k.cpSig === item.cpSig &&
-          haversineKm(k.ogPort.lon, k.ogPort.lat, item.ogPort.lon, item.ogPort.lat) < 150 &&
-          haversineKm(k.dgPort.lon, k.dgPort.lat, item.dgPort.lon, item.dgPort.lat) < 150
+          haversineKm(k.ogPort.lon, k.ogPort.lat, item.ogPort.lon, item.ogPort.lat) < SEARCH_PARAMS.seaSearch.metroDedupeKm &&
+          haversineKm(k.dgPort.lon, k.dgPort.lat, item.dgPort.lon, item.dgPort.lat) < SEARCH_PARAMS.seaSearch.metroDedupeKm
       );
       if (!duplicateMetro) kept.push(item);
     }
@@ -681,7 +698,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
     if (list.length > 0) {
       const minDays = list[0].metrics.transitDays;
       for (let i = 0; i < list.length; i++) {
-        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= minDays + 1.5 ? 'primary' : 'alternative';
+        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= minDays + SEARCH_PARAMS.seaSearch.primaryBandDays ? 'primary' : 'alternative';
       }
     }
 

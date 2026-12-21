@@ -1,3 +1,4 @@
+import { describeParams, MODEL_VERSION, normalizeParamOverrides } from './engine/params.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
@@ -157,6 +158,7 @@ export async function createRouterService({
       origin,
       dest,
       params: {
+        params: normalizeParamOverrides(raw.params),
         from: origin.id,
         to: dest.id,
         via,
@@ -342,6 +344,11 @@ export async function createRouterService({
         return;
       }
 
+      if (req.method === 'GET' && pathname === '/v1/model/params') {
+        sendJson(res, 200, describeParams());
+        return;
+      }
+
       if ((req.method === 'GET' || req.method === 'POST')
           && (pathname === '/v1/routes' || pathname === '/v1/routes/compare')) {
         if (logRequests) routeTiming = {};
@@ -355,7 +362,7 @@ export async function createRouterService({
           const input = { ...params, from: origin, to: dest };
           return compare ? router.compareDisruption(input) : router.findRoutes(input);
         });
-        sendJson(res, 200, { ...value, meta: { cache: cacheInfo } });
+        sendJson(res, 200, { ...value, meta: { cache: cacheInfo, modelVersion: MODEL_VERSION, overrides: params.params } });
         return;
       }
 

@@ -1,3 +1,4 @@
+import { describeParams } from '../src/engine/params.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -47,7 +48,7 @@ export function renderApiMarkdown() {
 
   lines.push('<!-- AUTO-GENERATED from public/api-docs-data.js via `npm run docs:api`. Do not edit manually. -->');
   lines.push('');
-  lines.push('# Multimodal Router HTTP API 文档');
+  lines.push('# Multimodal Router HTTP API 文档', '', '评分公式、默认值和可调范围见[模型参数表](PARAMETERS.md)。');
   lines.push('');
   lines.push('> 本文档与前端「API 说明」弹窗共用同一数据源 [`public/api-docs-data.js`](../public/api-docs-data.js)，修改接口定义后请运行 `npm run docs:api` 同步更新。');
   lines.push('> 默认服务地址：`http://127.0.0.1:4180`（后台服务默认监听 `0.0.0.0:4180`）。');
@@ -168,10 +169,46 @@ export function renderApiMarkdown() {
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
+export function renderParametersMarkdown() {
+  const { groups, modelVersion, costUnit } = describeParams();
+  const lines = [
+    '# 多式联运模型参数与计算说明',
+    '',
+    `模型版本 \`${modelVersion}\`。模型给出规划估算，${costUnit}。例如成本指数从 10 降至 8，表示模型估算降低 20%，实际运价仍需询价。`,
+    '',
+    '## 如何看懂一条路线',
+    '',
+    '1. 引擎先按起终点、途经点和避让要求找出候选方案；评分参数变化也会影响排序、主推标记和海空联运筛选。',
+    '2. 每腿运输天数 = 公里数 ÷ 平均时速 ÷ 24，再加作业与清关或换装天数。成本 = 公里数 ÷ 1000 × 每千公里成本 + 基础成本。例如海运 11,500 公里，按默认值，时效为 11,500 ÷ 35 ÷ 24 + 3.5 ≈ 17.19 天，成本指数为 11.5 × 1 + 1.5 = 13。',
+    '3. 短驳段复用公路速度与单价，跨境陆路按深港 / 海合会内部 / 常规口岸叠加清关天数与成本。海空换装与空运枢纽中转统一使用联运换装天数与成本。',
+    '4. 每腿天数和成本先保留两位小数，再分别求和。全程天数保留一位，成本保留两位。',
+    '5. 指定途经点时，先汇总各段已舍入的结果，再加换装时间和成本。',
+    '',
+    '## 如何试算与复核',
+    '',
+    '在 `POST /v1/routes` 或 `POST /v1/routes/compare` 的请求体加入 `"params":{"mode.sea.speedKmh":25}` 即可试算降速。删除该字段即可恢复默认。比较时所有场景使用同一组参数。可调范围包含端点。',
+    '',
+    '查看 `meta.overrides` 核实实际变化。展开 `metrics.breakdown.legs` 可按起止名称查看每腿时间、成本、表达式和小计。途经路线的换装单列，复核天数时将腿小计之和加上分段舍入差 `roundingDays` 后再保留一位。',
+    '',
+    '完整接口见 [API 文档](API.md)。下表由 `npm run docs:api` 与 `GET /v1/model/params` 共用的参数定义生成。',
+    '',
+  ];
+  for (const group of groups) {
+    lines.push(`## ${group.label}`, '', group.description, '',
+      '| 参数键 | 含义 | 默认值 | 单位 | 范围 | 说明 |', '|---|---|---:|---|---|---|');
+    for (const p of group.params) {
+      lines.push(`| \`${p.key}\` | ${p.label} | ${p.default} | ${p.unit} | ${p.min}–${p.max} | ${p.description} |`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const markdown = renderApiMarkdown();
   await mkdir(dirname(OUTPUT_PATH), { recursive: true });
   await writeFile(OUTPUT_PATH, markdown, 'utf8');
+  await writeFile(join(ROOT_DIR, 'docs', 'PARAMETERS.md'), renderParametersMarkdown(), 'utf8');
   console.log(`Generated ${OUTPUT_PATH} (${markdown.length} bytes)`);
 }

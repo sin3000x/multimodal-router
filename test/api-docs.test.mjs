@@ -11,14 +11,16 @@ import {
   buildRequestSpec,
   shellQuote,
 } from '../public/api-docs-data.js';
-import { renderApiMarkdown } from '../scripts/generate-api-docs.mjs';
+import { PARAM_DEFS } from '../src/engine/params.mjs';
+import { renderApiMarkdown, renderParametersMarkdown } from '../scripts/generate-api-docs.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
-test('API_ENDPOINTS covers all 9 HTTP endpoints with complete metadata', () => {
+test('API_ENDPOINTS covers all 10 HTTP endpoints with complete metadata', () => {
   const expectedPaths = [
     '/v1/routes',
     '/v1/routes/compare',
+    '/v1/model/params',
     '/v1/precompute',
     '/v1/nodes',
     '/v1/chokepoints',
@@ -134,4 +136,10 @@ test('index.html exposes upgraded API 说明 dialog and tabs', async () => {
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
+});
+
+test('parameter guide covers every model key and stays in sync with definitions', async () => {
+  const guide = await readFile(join(ROOT_DIR, 'docs', 'PARAMETERS.md'), 'utf8');
+  for (const { key } of PARAM_DEFS) assert.ok(guide.includes(`\`${key}\``), key);
+  assert.equal(guide, renderParametersMarkdown());
 });

@@ -337,3 +337,45 @@ test('HTTP via routes validate nodes and cache the canonical ordered itinerary',
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('HTTP model catalog, temporary overrides, canonical cache keys and validation', async (t) => {
+  const service = await createRouterService({ dbPath: ':memory:' });
+  await new Promise((resolve) => service.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${service.server.address().port}/v1`;
+  const catalog = await (await fetch(base + '/model/params')).json();
+  const defs = catalog.groups.flatMap((group) => group.params);
+  const speed = 'mode.sea.speedKmh';
+  const hidden = 'seaSearch.destGatewayRadiusKm';
+  assert.equal(catalog.groups.length, 3);
+  assert.equal(defs.length, 24);
+  assert.equal(defs.find((p) => p.key === speed).default, 35);
+  assert.equal(defs.find((p) => p.key === hidden), undefined);
+
+  const input = { from: 'CNSNZ', to: 'NLRTM', modes: 'sea' };
+  const post = (params) => fetch(base + '/routes', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, params }),
+  });
+  const normal = await (await post()).json();
+  const params = { [speed]: 20, 'mode.sea.baseCost': 2 };
+  const slow = await (await post(params)).json();
+  assert.ok(slow.routes[0].metrics.transitDays > normal.routes[0].metrics.transitDays);
+  assert.equal(slow.meta.modelVersion, catalog.modelVersion);
+  assert.deepEqual(slow.meta.overrides, params);
+  assert.notEqual(slow.meta.cache.key, normal.meta.cache.key);
+  const reordered = await (await post({ 'mode.sea.baseCost': 2, [speed]: 20 })).json();
+  assert.equal(reordered.meta.cache.key, slow.meta.cache.key);
+  assert.equal(reordered.meta.cache.hit, true);
+  const reset = await (await post({ [speed]: 35 })).json();
+  assert.deepEqual(reset.meta.overrides, {});
+  assert.equal(reset.meta.cache.key, normal.meta.cache.key);
+  const query = new URLSearchParams({ ...input, params: JSON.stringify(params) });
+  const compare = await (await fetch(base + '/routes/compare?' + query)).json();
+  assert.deepEqual(compare.meta.overrides, params);
+  assert.equal(compare.meta.modelVersion, catalog.modelVersion);
+  assert.deepEqual(compare.baseline[0].metrics, slow.routes[0].metrics);
+  for (const invalid of [{ unknown: 1 }, { [hidden]: 100 }, { [speed]: 0 }, { [speed]: 2001 },
+    { [speed]: true }, { [speed]: null }, [], 'null', '{']) {
+    assert.equal((await post(invalid)).status, 400, JSON.stringify(invalid));
+  }
+});

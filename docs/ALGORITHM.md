@@ -53,6 +53,10 @@
 
 ## 3. 成本、时效与清关模型 (`src/engine/cost-model.mjs`)
 
+[模型参数表](PARAMETERS.md)由 `src/engine/params.mjs` 生成，以下数值均为默认值。各路由读取只读的 `SEARCH_PARAMS`。引擎入口校验扁平 `params` 并合并到默认评分树，`withCostParams` 在同步计算结束或抛错时恢复上层参数。比较请求的基线、避让与途经分段共享同一组参数。
+
+`metrics.breakdown.legs` 逐腿记录时间与成本表达式、参数键及小计。每腿时效和成本各保留两位小数，再汇总为一位小数的天数与两位小数的成本。可靠度按主模态基准减去干线中转、咽喉和额外损失，再限制到上下限。途经路线沿用各段已舍入的指标，换装独立列项，可靠度取分段最低分再扣换装损失。
+
 - **港口分级滞留**：Tier 2 非本港海运段增加 `+0.55 天 / +0.45 成本`，Tier 3 支线港增加 `+1.0 天 / +0.8 成本`。
 - **异地集卡阶梯价**：超过 `60 km` 的异地备选港公路短驳提高后段单价并叠加 `+0.85 天` 调箱与山路缓冲。
 - **跨国境清关摩擦 (`borderPenalty`)**：
@@ -63,6 +67,6 @@
 
 ## 4. 双层缓存与预计算 (`src/cache/route-cache.mjs` & `scripts/precompute.mjs`)
 
-- **版本绑定**：所有缓存键均由 `graphVersion + kind + 规范化参数` 生成 SHA-256，图谱重新编译后自动隔离旧缓存。
+- **版本绑定**：所有缓存键均由 `graphVersion + routingVersion + kind + 规范化参数` 生成 SHA-256，路由版本 14 隔离旧结果。仅在存在非默认覆盖时加入按键排序的 `costParams`。
 - **三级命中链**：L1 内存 LRU（默认 2,000 条）→ L2 SQLite 持久化（`var/route-cache.sqlite`）→ 并发 Single-Flight 去重。
 - **预计算快照**：`npm run precompute` 预热 87 条重点 OD × 5 个咽喉场景（共 1,218 条缓存记录），并输出 `var/compiled/precomputed.json`。

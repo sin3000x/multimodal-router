@@ -1,3 +1,4 @@
+import { SEARCH_PARAMS } from './params.mjs';
 import {
   compilePolygonRings,
   greatCirclePoints,
@@ -45,7 +46,7 @@ export function createAirRouter(graph) {
     return avoidSet.has(ap.id) || avoidSet.has(ap.country);
   }
 
-  function selectGatewayAirports(node, { maxKm = 220, limit = 2, avoidSet, referenceNode = null } = {}) {
+  function selectGatewayAirports(node, { maxKm = SEARCH_PARAMS.airSearch.destGatewayRadiusKm, limit = 2, avoidSet, referenceNode = null } = {}) {
     if (node.type === 'airport' || node.type === 'hub_airport') {
       if (!airAdj.has(node.id) || airportAvoided(node, avoidSet)) return [];
       return [{ airport: node, drayageKm: 0 }];
@@ -188,7 +189,7 @@ export function createAirRouter(graph) {
           ],
         }),
       });
-      legOptions.push({ borderDays: bp.days, borderCost: bp.cost, reliabilityDrop: bp.reliabilityDrop });
+      legOptions.push({ borderTypes: bp.types ?? [], borderDays: bp.days, borderCost: bp.cost });
     }
 
     const crossedIds = new Set();
@@ -236,7 +237,7 @@ export function createAirRouter(graph) {
           ],
         }),
       });
-      legOptions.push({ borderDays: bp.days, borderCost: bp.cost, reliabilityDrop: bp.reliabilityDrop });
+      legOptions.push({ borderTypes: bp.types ?? [], borderDays: bp.days, borderCost: bp.cost });
     }
 
     const chokepoints = [...crossedIds].map((id) => {
@@ -299,13 +300,13 @@ export function createAirRouter(graph) {
 
   return function routeAir(originNode, destNode, { avoidSet = new Set(), includeGeometry = false } = {}) {
     const originAps = selectGatewayAirports(originNode, {
-      maxKm: 200,
+      maxKm: SEARCH_PARAMS.airSearch.originGatewayRadiusKm,
       limit: originNode.type === 'country' ? 4 : 2,
       avoidSet,
       referenceNode: destNode,
     });
     const destAps = selectGatewayAirports(destNode, {
-      maxKm: 220,
+      maxKm: SEARCH_PARAMS.airSearch.destGatewayRadiusKm,
       limit: destNode.type === 'country' ? 4 : 2,
       avoidSet,
       referenceNode: originNode,
@@ -323,7 +324,7 @@ export function createAirRouter(graph) {
         if (oaCand.airport.id === daCand.airport.id) continue;
 
         const directKm = haversineKm(oaCand.airport.lon, oaCand.airport.lat, daCand.airport.lon, daCand.airport.lat);
-        if (directKm > 13500) continue;
+        if (directKm > SEARCH_PARAMS.airSearch.maxDirectKm) continue;
 
         const edge = getAirEdge(oaCand.airport.id, daCand.airport.id);
         if (!edge) continue;
@@ -351,14 +352,14 @@ export function createAirRouter(graph) {
     // 2. Trans-Pacific ANC tech-stop for ultra-long-haul freighter routes (> 8,500 km)
     const ancNode = airportById.get('ANC');
     const primaryDirectKm = haversineKm(oa.airport.lon, oa.airport.lat, da.airport.lon, da.airport.lat);
-    if (ancNode && !airportAvoided(ancNode, avoidSet) && primaryDirectKm > 8500) {
+    if (ancNode && !airportAvoided(ancNode, avoidSet) && primaryDirectKm > SEARCH_PARAMS.airSearch.techStopMinKm) {
       for (const oaCand of originAps) {
         const e1 = getAirEdge(oaCand.airport.id, 'ANC');
         const e2 = getAirEdge('ANC', da.airport.id);
         if (!e1 || !e2) continue;
         const d1 = haversineKm(oaCand.airport.lon, oaCand.airport.lat, ancNode.lon, ancNode.lat);
         const d2 = haversineKm(ancNode.lon, ancNode.lat, da.airport.lon, da.airport.lat);
-        if ((d1 + d2) / Math.max(1, primaryDirectKm) > 1.28) continue;
+        if ((d1 + d2) / Math.max(1, primaryDirectKm) > SEARCH_PARAMS.airSearch.techStopMaxDetour) continue;
 
         const seg1 = planAirSegment(oaCand.airport, ancNode, avoidSet);
         const seg2 = planAirSegment(ancNode, da.airport, avoidSet);
@@ -397,9 +398,9 @@ export function createAirRouter(graph) {
       for (const hub of pool) {
         if (hub.id === oaCand.airport.id || hub.id === da.airport.id) continue;
         if (airportAvoided(hub, avoidSet)) continue;
-        if (!hub.isHub && (hub.routeCount ?? 0) < 25) continue;
-        const originIsMajorHub = Boolean(oaCand.airport.isHub && (oaCand.airport.routeCount ?? 0) >= 25);
-        const destIsMajorHub = Boolean(da.airport.isHub && (da.airport.routeCount ?? 0) >= 25);
+        if (!hub.isHub && (hub.routeCount ?? 0) < SEARCH_PARAMS.airSearch.hubMinRouteCount) continue;
+        const originIsMajorHub = Boolean(oaCand.airport.isHub && (oaCand.airport.routeCount ?? 0) >= SEARCH_PARAMS.airSearch.hubMinRouteCount);
+        const destIsMajorHub = Boolean(da.airport.isHub && (da.airport.routeCount ?? 0) >= SEARCH_PARAMS.airSearch.hubMinRouteCount);
         if (oaCand.airport.country !== da.airport.country && hub.country) {
           // Allow origin-country domestic feeder hubs for regional/inland origins (non-major hubs),
           // while keeping major international origin hubs focused on third-country hubs for diversity.
@@ -415,9 +416,9 @@ export function createAirRouter(graph) {
 
         const d1 = haversineKm(oaCand.airport.lon, oaCand.airport.lat, hub.lon, hub.lat);
         const d2 = haversineKm(hub.lon, hub.lat, da.airport.lon, da.airport.lat);
-        if (d1 < 350 || d2 < 350 || d1 > 13500 || d2 > 13500) continue;
+        if (d1 < SEARCH_PARAMS.airSearch.hubMinLegKm || d2 < SEARCH_PARAMS.airSearch.hubMinLegKm || d1 > SEARCH_PARAMS.airSearch.maxDirectKm || d2 > SEARCH_PARAMS.airSearch.maxDirectKm) continue;
 
-        const maxDetour = primaryDirectKm > 12000 ? 1.75 : 1.55;
+        const maxDetour = primaryDirectKm > SEARCH_PARAMS.airSearch.ultraLongKm ? SEARCH_PARAMS.airSearch.hubMaxDetourUltraLong : SEARCH_PARAMS.airSearch.hubMaxDetour;
         if ((d1 + d2) / Math.max(200, primaryDirectKm) > maxDetour) continue;
 
         const carrierBonus = Math.min(800, (e1.carriers + e2.carriers) * 35);
@@ -436,9 +437,9 @@ export function createAirRouter(graph) {
     hubOptions.sort((a, b) => a.score - b.score);
     const chosenHubs = [];
     for (const opt of hubOptions) {
-      if (chosenHubs.length >= 3) break;
+      if (chosenHubs.length >= SEARCH_PARAMS.airSearch.maxOneStopHubs) break;
       const tooClose = chosenHubs.some(
-        (c) => haversineKm(c.hub.lon, c.hub.lat, opt.hub.lon, opt.hub.lat) < 400
+        (c) => haversineKm(c.hub.lon, c.hub.lat, opt.hub.lon, opt.hub.lat) < SEARCH_PARAMS.airSearch.hubMinSpacingKm
       );
       if (tooClose) continue;
 
@@ -485,13 +486,13 @@ export function createAirRouter(graph) {
           for (const [h2Id, e2] of h1Neighbors.entries()) {
             const h2 = airportById.get(h2Id);
             if (!h2 || h2.id === oa.airport.id || h2.id === da.airport.id || airportAvoided(h2, avoidSet)) continue;
-            if (!h2.isHub && (h2.routeCount ?? 0) < 30) continue;
+            if (!h2.isHub && (h2.routeCount ?? 0) < SEARCH_PARAMS.airSearch.twoStopHubMinRouteCount) continue;
             const e3 = getAirEdge(h2.id, da.airport.id);
             if (!e3) continue;
             const d1 = haversineKm(oa.airport.lon, oa.airport.lat, h1.lon, h1.lat);
             const d2 = haversineKm(h1.lon, h1.lat, h2.lon, h2.lat);
             const d3 = haversineKm(h2.lon, h2.lat, da.airport.lon, da.airport.lat);
-            if ((d1 + d2 + d3) / Math.max(200, primaryDirectKm) > 1.85) continue;
+            if ((d1 + d2 + d3) / Math.max(200, primaryDirectKm) > SEARCH_PARAMS.airSearch.twoStopMaxDetour) continue;
             twoStopOptions.push({ h1, h2, e1, e2, e3, totalKm: d1 + d2 + d3 });
           }
         }
@@ -523,7 +524,7 @@ export function createAirRouter(graph) {
     if (list.length > 0) {
       const minDays = list[0].metrics.transitDays;
       for (let i = 0; i < list.length; i++) {
-        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= minDays + 0.35 ? 'primary' : 'alternative';
+        list[i].likelihood = i === 0 || list[i].metrics.transitDays <= minDays + SEARCH_PARAMS.airSearch.primaryBandDays ? 'primary' : 'alternative';
       }
     }
     return list;

@@ -1,242 +1,190 @@
-export const MODE_PROFILES = {
-  sea: {
-    label: '海运',
-    speedKmh: 35, // ~19 knots average container service speed
-    fixedDwellDays: 3.5, // origin + destination port handling & customs
-    costPer1000Km: 1.0,
-    baseCost: 1.5,
-    reliabilityBase: 0.88,
-  },
-  air: {
-    label: '空运',
-    speedKmh: 820,
-    fixedDwellDays: 1.2,
-    transferDwellDays: 0.6,
-    costPer1000Km: 14.0,
-    baseCost: 4.0,
-    transferCost: 2.5,
-    reliabilityBase: 0.93,
-  },
-  rail: {
-    label: '铁路',
-    speedKmh: 45, // block speed incl. border customs & gauge breaks
-    fixedDwellDays: 2.5,
-    costPer1000Km: 3.2,
-    baseCost: 2.0,
-    reliabilityBase: 0.82,
-  },
-  road: {
-    label: '公路',
-    speedKmh: 55,
-    fixedDwellDays: 0.35,
-    costPer1000Km: 4.5,
-    baseCost: 0.4,
-    reliabilityBase: 0.90,
-  },
-  local: {
-    label: '本地',
-    speedKmh: 40,
-    fixedDwellDays: 0.3,
-    costPer1000Km: 2.0,
-    baseCost: 0.3,
-    reliabilityBase: 0.97,
-  },
-  'sea-air': {
-    label: '海空联运',
-    reliabilityBase: 0.87,
-  },
-};
+import { DEFAULT_COST_PARAMS } from './params.mjs';
 
-// Planning estimates for handling at a mode change.
-const TRANSFER_PROFILES = {
-  'air-sea': { dwellDays: 1.0, costIndex: 3.5, reliabilityDrop: 0.04 },
-  'land-sea': { dwellDays: 0.5, costIndex: 1.0, reliabilityDrop: 0.02 },
-  'air-land': { dwellDays: 0.5, costIndex: 1.5, reliabilityDrop: 0.025 },
-  'rail-road': { dwellDays: 0.35, costIndex: 0.35, reliabilityDrop: 0.015 },
-};
+let current = DEFAULT_COST_PARAMS;
 
-const SAME_MODE_TRANSFER = { dwellDays: 0, costIndex: 0, reliabilityDrop: 0 };
-export const SEA_AIR_TRANSFER_PROFILE = TRANSFER_PROFILES['air-sea'];
+// Synchronous only. Nested calls restore their caller's model even on errors.
+export function withCostParams(params, fn) {
+  const previous = current;
+  current = params;
+  try {
+    return fn();
+  } finally {
+    current = previous;
+  }
+}
+
+const LOCAL_MODE_PROFILE = Object.freeze({
+  speedKmh: 40,
+  fixedDwellDays: 0.3,
+  costPer1000Km: 2.0,
+  baseCost: 0.3,
+});
+
+const labels = { sea: '海运', air: '空运', road: '公路', rail: '铁路', local: '本地' };
+const fixedLabels = { sea: '港务与清关', air: '货站与清关', rail: '场站作业', road: '装卸作业' };
+export const MODE_PROFILES = Object.fromEntries([
+  ...Object.entries(DEFAULT_COST_PARAMS.mode).map(([mode, profile]) => [mode, { label: labels[mode], ...profile }]),
+  ['local', { label: labels.local, ...LOCAL_MODE_PROFILE }],
+]);
+export const SEA_AIR_TRANSFER_PROFILE = DEFAULT_COST_PARAMS.transfer;
+const NO_TRANSFER = { dwellDays: 0, costIndex: 0 };
 
 export function transferProfile(fromMode, toMode) {
-  if (fromMode === toMode) return SAME_MODE_TRANSFER;
-  const landMode = (mode) => mode === 'rail' || mode === 'road' ? 'land' : mode;
-  const modes = [fromMode, toMode];
-  const pair = modes.sort().join('-');
-  const grouped = modes.map(landMode).sort().join('-');
-  return TRANSFER_PROFILES[pair] ?? TRANSFER_PROFILES[grouped] ?? SAME_MODE_TRANSFER;
+  if (!fromMode || !toMode || fromMode === toMode || fromMode === 'local' || toMode === 'local') {
+    return NO_TRANSFER;
+  }
+  return {
+    dwellDays: current.transfer.dwellDays,
+    costIndex: current.transfer.costIndex,
+  };
 }
 
 export const GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'KW', 'BH', 'OM']);
 
-export function borderPenalty(fromCountry, toCountry) {
-  if (!fromCountry || !toCountry || fromCountry === toCountry) {
-    return { days: 0, cost: 0, reliabilityDrop: 0 };
-  }
-  if (
-    (fromCountry === 'CN' && toCountry === 'HK') ||
-    (fromCountry === 'HK' && toCountry === 'CN')
-  ) {
-    return { days: 0.35, cost: 0.4, reliabilityDrop: 0.01 };
-  }
-  if (GCC_COUNTRIES.has(fromCountry) && GCC_COUNTRIES.has(toCountry)) {
-    return { days: 0.65, cost: 0.85, reliabilityDrop: 0.02 };
-  }
-  return { days: 1.15, cost: 1.45, reliabilityDrop: 0.035 };
+export function borderPenalty(from, to) {
+  if (!from || !to || from === to) return { days: 0, cost: 0, types: [] };
+  let type = 'default';
+  if ([from, to].sort().join('-') === 'CN-HK') type = 'cnhk';
+  else if (GCC_COUNTRIES.has(from) && GCC_COUNTRIES.has(to)) type = 'gcc';
+  return { ...current.border[type], types: [type] };
 }
+
+const param = (key) => key.split('.').reduce((tree, part) => tree[part], current);
+
+function fixedItem(label, key) {
+  const value = param(key);
+  return { label, value, expr: String(value), params: [key] };
+}
+
+export function transferBreakdown({ fromMode, toMode, dwellDays, costIndex }, name) {
+  const hasTransfer = dwellDays !== 0 || costIndex !== 0;
+  const daysItem = hasTransfer
+    ? fixedItem('联运换装', 'transfer.dwellDays')
+    : { label: '联运换装', value: 0, expr: '0', params: [] };
+  const costItem = hasTransfer
+    ? fixedItem('联运换装', 'transfer.costIndex')
+    : { label: '联运换装', value: 0, expr: '0', params: [] };
+  return {
+    from: name, to: name, kind: 'transfer', mode: `${fromMode}-${toMode}`, distanceKm: 0,
+    days: [daysItem], cost: [costItem],
+    subtotal: { distanceKm: 0, transitDays: dwellDays, costIndex },
+  };
+}
+
+const sum = (items) => items.reduce((total, item) => total + item.value, 0);
 
 export function estimateLegMetrics(
   leg,
   {
     isTransfer = false,
+    prevMainMode = null,
     isTechStop = false,
-    thinRoute = false,
-    isRemoteAlternate = false,
-    isSecondaryPort = false,
-    originPortTier = 1,
-    destPortTier = null,
-    isOriginHomePort = true,
-    isDestHomePort = true,
     isSeaAirTransfer = false,
+    borderTypes = [],
     borderDays = 0,
     borderCost = 0,
   } = {}
 ) {
-  const mode = leg.mode || 'road';
-  const profile = MODE_PROFILES[mode] ?? MODE_PROFILES.road;
+  const drayage = leg.kind === 'drayage';
+  const isLocal = !drayage && leg.mode === 'local';
+  const mode = drayage ? 'road' : (isLocal ? 'local' : (current.mode[leg.mode] ? leg.mode : 'road'));
+  const profile = isLocal ? LOCAL_MODE_PROFILE : current.mode[mode];
   const dist = Math.max(0, Number(leg.distanceKm) || 0);
+  const speedKey = `mode.${mode}.speedKmh`;
+  const rateKey = `mode.${mode}.costPer1000Km`;
+  const travel = {
+    label: '运输时间',
+    value: dist / profile.speedKmh / 24,
+    expr: `${dist} km ÷ ${profile.speedKmh} km/h ÷ 24`,
+    params: isLocal ? [] : [speedKey],
+  };
+  const mileage = [{
+    label: '里程成本',
+    value: (dist / 1000) * profile.costPer1000Km,
+    expr: `${dist} km ÷ 1000 × ${profile.costPer1000Km}`,
+    params: isLocal ? [] : [rateKey],
+  }];
 
-  // Drayage legs on sea/rail/sea-air routes: differentiate sea-air port-to-airport transshipment, rail corridors, cross-region alternate ports, and local home-port drayage
-  if (leg.kind === 'drayage') {
-    if (isSeaAirTransfer) {
-      const days = dist / 45 / 24 + SEA_AIR_TRANSFER_PROFILE.dwellDays + borderDays;
-      const cost = (dist / 1000) * 8.0 + SEA_AIR_TRANSFER_PROFILE.costIndex + borderCost;
-      return {
-        distanceKm: +dist.toFixed(1),
-        transitDays: +days.toFixed(2),
-        costIndex: +cost.toFixed(2),
-      };
+  const dwell = [];
+  const fixed = [];
+  function addPair(label, daysKey, costKey) {
+    dwell.push(fixedItem(label, daysKey));
+    fixed.push(fixedItem(label, costKey));
+  }
+  if (drayage && isSeaAirTransfer) {
+    addPair('联运换装', 'transfer.dwellDays', 'transfer.costIndex');
+  } else if (drayage) {
+    addPair('短驳作业', 'mode.road.fixedDwellDays', 'mode.road.baseCost');
+  } else if (isTransfer && isTechStop) {
+    // Technical fuel stop: flight time and mileage are already included.
+  } else if (isTransfer && mode === 'air') {
+    if (prevMainMode === 'air') {
+      addPair('空运中转', 'transfer.dwellDays', 'transfer.costIndex');
     }
-    if (leg.mode === 'rail') {
-      const days = dist / 50 / 24 + 0.35 + borderDays;
-      const cost = (dist / 1000) * 3.8 + 0.35 + borderCost;
-      return {
-        distanceKm: +dist.toFixed(1),
-        transitDays: +days.toFixed(2),
-        costIndex: +cost.toFixed(2),
-      };
-    }
-    if (isRemoteAlternate) {
-      const days = dist / 43 / 24 + 0.85 + borderDays;
-      const cost =
-        (Math.min(dist, 60) / 1000) * 8.0 +
-        (Math.max(0, dist - 60) / 1000) * 15.5 +
-        1.1 +
-        borderCost;
-      return {
-        distanceKm: +dist.toFixed(1),
-        transitDays: +days.toFixed(2),
-        costIndex: +cost.toFixed(2),
-      };
-    }
-    const days = dist / 50 / 24 + 0.25 + borderDays;
-    const cost = (dist / 1000) * 8.0 + 0.35 + borderCost;
-    return {
-      distanceKm: +dist.toFixed(1),
-      transitDays: +days.toFixed(2),
-      costIndex: +cost.toFixed(2),
-    };
+    // First air leg after sea-air transfer leg already paid transfer.dwellDays/costIndex.
+  } else if (isLocal) {
+    dwell.push({ label: '本地配送', value: profile.fixedDwellDays, expr: String(profile.fixedDwellDays), params: [] });
+    fixed.push({ label: '本地配送', value: profile.baseCost, expr: String(profile.baseCost), params: [] });
+  } else {
+    addPair(fixedLabels[mode] ?? '固定作业', `mode.${mode}.fixedDwellDays`, `mode.${mode}.baseCost`);
   }
 
-  let dwellDays = isTransfer
-    ? isTechStop
-      ? 0.18
-      : profile.transferDwellDays ?? profile.fixedDwellDays
-    : profile.fixedDwellDays;
-
-  if (mode === 'rail' && leg.hasFerry) {
-    dwellDays += 0.8; // Caspian Sea Ro-Ro ferry transfer overhead
-  }
-
-  let baseCost = isTransfer
-    ? isTechStop
-      ? 0.9
-      : profile.transferCost ?? profile.baseCost
-    : profile.baseCost;
-
-  if (mode === 'air') {
-    if (thinRoute) {
-      dwellDays += 0.3;
-      baseCost += 0.45;
+  let days = travel.value + sum(dwell);
+  let cost = sum(mileage) + sum(fixed);
+  const breakdown = { days: [travel, ...dwell], cost: [...mileage, ...fixed] };
+  if ((drayage || mode === 'road') && (borderTypes.length || borderDays || borderCost)) {
+    days += borderDays;
+    cost += borderCost;
+    for (const [field, value] of [['days', borderDays], ['cost', borderCost]]) {
+      const params = borderTypes.map((type) => `border.${type}.${field}`);
+      breakdown[field].push({ label: '跨境清关', value, expr: params.map(param).join(' + ') || String(value), params });
     }
   }
-
-  if (mode === 'sea') {
-    const dTier = destPortTier ?? (isSecondaryPort ? 3 : 1);
-    if (dTier === 2) {
-      dwellDays += isDestHomePort ? 0.2 : 0.55;
-      baseCost += isDestHomePort ? 0.15 : 0.45;
-    } else if (dTier >= 3 || isSecondaryPort) {
-      dwellDays += 1.0;
-      baseCost += 0.8;
-    }
-
-    if (originPortTier === 2 && !isOriginHomePort) {
-      dwellDays += 0.3;
-      baseCost += 0.25;
-    } else if (originPortTier >= 3 && !isOriginHomePort) {
-      dwellDays += 0.6;
-      baseCost += 0.5;
-    }
-  }
-
-  const days = dist / profile.speedKmh / 24 + dwellDays + (mode === 'road' ? borderDays : 0);
-  const cost = (dist / 1000) * profile.costPer1000Km + baseCost + (mode === 'road' ? borderCost : 0);
-
   return {
     distanceKm: +dist.toFixed(1),
     transitDays: +days.toFixed(2),
     costIndex: +cost.toFixed(2),
+    breakdown,
   };
 }
 
-export function scoreRoute(primaryMode, legs, { chokepointCount = 0, legOptions = [] } = {}) {
-  const profile = MODE_PROFILES[primaryMode] ?? MODE_PROFILES.road;
+export function scoreRoute(_primaryMode, legs, { legOptions = [] } = {}) {
+  const details = [];
   let totalDist = 0;
   let totalDays = 0;
   let totalCost = 0;
   let mainLegIndex = 0;
-  let extraReliabilityDrop = 0;
+  let prevMainMode = null;
 
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i];
     const isMain = leg.kind !== 'drayage';
     const isTransfer = isMain && mainLegIndex > 0;
-    if (isMain) mainLegIndex++;
+    const prevModeForLeg = prevMainMode;
+    if (isMain) {
+      mainLegIndex++;
+      prevMainMode = leg.mode;
+    }
     const opts = legOptions[i] ?? {};
-    extraReliabilityDrop += opts.reliabilityDrop ?? 0;
-    const m = estimateLegMetrics(leg, { isTransfer, ...opts });
+    const m = estimateLegMetrics(leg, { isTransfer, prevMainMode: prevModeForLeg, ...opts });
+    const { breakdown, ...subtotal } = m;
+    details.push({
+      from: leg.fromName || leg.from, to: leg.toName || leg.to,
+      mode: leg.mode, kind: leg.kind, distanceKm: m.distanceKm,
+      ...breakdown, subtotal,
+    });
     totalDist += m.distanceKm;
     totalDays += m.transitDays;
     totalCost += m.costIndex;
   }
 
-  // Only count trunk transfers (exclude origin/destination drayage legs;
-  // drayage border reliability loss is already accounted for via extraReliabilityDrop).
   const transferCount = Math.max(0, mainLegIndex - 1);
-  const reliability = Math.max(
-    0.4,
-    Math.min(
-      0.99,
-      profile.reliabilityBase - transferCount * 0.025 - chokepointCount * 0.015 - extraReliabilityDrop
-    )
-  );
 
   return {
     distanceKm: +totalDist.toFixed(1),
     transitDays: +totalDays.toFixed(1),
     costIndex: +totalCost.toFixed(2),
     transferCount,
-    reliabilityScore: +reliability.toFixed(2),
+    breakdown: { legs: details },
   };
 }

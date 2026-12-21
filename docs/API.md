@@ -2,6 +2,8 @@
 
 # Multimodal Router HTTP API 文档
 
+评分公式、默认值和可调范围见[模型参数表](PARAMETERS.md)。
+
 > 本文档与前端「API 说明」弹窗共用同一数据源 [`public/api-docs-data.js`](../public/api-docs-data.js)，修改接口定义后请运行 `npm run docs:api` 同步更新。
 > 默认服务地址：`http://127.0.0.1:4180`（后台服务默认监听 `0.0.0.0:4180`）。
 
@@ -11,6 +13,7 @@
 | --- | --- | --- | --- | --- |
 | 核心计算 | `POST / GET` | `/v1/routes` | 路径计算 | 根据起终点、运输方式和避让条件，计算多式联运候选路径与时效/里程/成本指标。 |
 | 核心计算 | `POST / GET` | `/v1/routes/compare` | 绕行对比 | 对比无阻断基线路径与指定节点、咽喉或空域受阻后的绕行及陆路替代方案，量化时效与成本影响。 |
+| 核心计算 | `GET` | `/v1/model/params` | 模型参数 | 查询可调估算参数与计算公式（运输方式、跨境清关与联运换装）。示例仅展示部分字段。 |
 | 核心计算 | `POST` | `/v1/precompute` | 批量预热 | 批量计算指定 OD 对与避让场景组合并写入双层缓存（内存 LRU + SQLite）。 |
 | 词表与图谱 | `GET` | `/v1/nodes` | 节点搜索 | 按中英文名称、UN/LOCODE、IATA 三字码、别名或港群前缀检索可路由节点。 |
 | 词表与图谱 | `GET` | `/v1/chokepoints` | 咽喉与空域 | 获取全部规范海运咽喉与受控空域列表，以及预计算队列中的受影响线路统计。 |
@@ -82,6 +85,7 @@
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。避让机场、机场所在国家或覆盖机场的空域会筛掉相关空运航段。GET 请求可用英文逗号分隔。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
+| `params` | `object` | 可选 | `{}` | 本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界或可靠度下限高于上限返回 400。 |
 | `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 
 **请求示例**
@@ -131,9 +135,12 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `avoid` | `string[]` | 本次生效的避让 ID 列表。 |
 | `via` | `string[]` | 指定中转时返回，按请求顺序列出归一化节点 ID。 |
 | `countsByMode` | `object` | 各运输方式命中的候选路径数量。指定 via 时还包含实际拼接出的运输组合。 |
-| `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转）、reliabilityScore）、signature。 |
+| `routes[]` | `object[]` | 候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转））、signature。 |
 | `routes[].legs[]（空运）` | `object[]` | passages 按飞行方向列出名义大圆首次命中的暴露空域。用于绕行估算的空域见 detouredAround，且从 passages 和路线 chokepoints 中移除。detourEstimated 为 true 时，geometry 仍是名义大圆，distanceKm 已含各空域绕行系数的加法叠加。 |
-| `routes[].segments / transfers` | `object[]` | 指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。可靠度取各段最低值，再减换装扣分。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。 |
+| `routes[].segments / transfers` | `object[]` | 指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。 |
+| `metrics.breakdown` | `object` | 每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。 |
+| `meta.modelVersion` | `string` | 评分与寻路参数版本。 |
+| `meta.overrides` | `object` | 实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。 |
 | `meta.cache` | `object` | 缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。 |
 
 **返回示例**
@@ -203,6 +210,8 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
     }
   ],
   "meta": {
+    "modelVersion": "2026.12-params-2",
+    "overrides": {},
     "cache": {
       "hit": true,
       "layer": "memory",
@@ -228,6 +237,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算。空运使用与路径计算相同的避让规则。 |
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
+| `params` | `object` | 可选 | `{}` | 本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界或可靠度下限高于上限返回 400。 |
 | `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 
 **请求示例**
@@ -284,6 +294,9 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cai
 | `landSubstitutions[]` | `object[]` | 铁路/公路等陆路替代方案，同样附加 deltaDays 与 costMultiplier。 |
 | `via / viaRoutes[]` | `string[] / object[]` | 指定 via 时返回归一化的中转点和按避让条件计算的途经方案，供与 alternatives、landSubstitutions 并列对比。 |
 | `impactSummary` | `object` | 影响汇总：affectedBaselineRoutes、totalBaselineRoutes、seaCutOff、seaDetoured、survivingSeaCount、bestAlternativeDays、bestLandDays。 |
+| `metrics.breakdown` | `object` | 每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。 |
+| `meta.modelVersion` | `string` | 评分与寻路参数版本。 |
+| `meta.overrides` | `object` | 实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。 |
 | `meta.cache` | `object` | 缓存命中信息。 |
 
 **返回示例**
@@ -337,12 +350,59 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cai
     "bestLandDays": 20
   },
   "meta": {
+    "modelVersion": "2026.12-params-2",
+    "overrides": {},
     "cache": {
       "hit": false,
       "layer": "miss",
       "key": "a41d..."
     }
   }
+}
+```
+
+#### `GET /v1/model/params` · 模型参数
+
+查询可调估算参数与计算公式（运输方式、跨境清关与联运换装）。示例仅展示部分字段。
+
+**请求参数**
+
+无需请求参数。
+
+**请求示例**
+
+```bash
+curl 'http://127.0.0.1:4180/v1/model/params'
+```
+
+**响应字段**
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `modelVersion` | `string` | 模型版本。 |
+| `costUnit` | `string` | 成本指数为相对估算值，非货币，实际以 LSP 及清关资源确认为准。 |
+| `groups[]` | `object[]` | 分组含 id、section、label、description 和 params[]。参数含 key、group、label、unit、default、description、adjustable、min 和 max（含端点）。 |
+| `formulas[]` | `object[]` | 干线、短驳与口岸、方案合计公式。 |
+
+**返回示例**
+
+```json
+{
+  "modelVersion": "2026.12-params-2",
+  "groups": [
+    {
+      "id": "mode",
+      "params": [
+        {
+          "key": "mode.sea.speedKmh",
+          "default": 35,
+          "adjustable": true,
+          "min": 1,
+          "max": 2000
+        }
+      ]
+    }
+  ]
 }
 ```
 

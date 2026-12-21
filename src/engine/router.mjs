@@ -1,3 +1,5 @@
+import { resolveCostParams } from './params.mjs';
+import { withCostParams } from './cost-model.mjs';
 import { haversineKm, normalizeLon } from './geo.mjs';
 import { createSeaRouter } from './sea-router.mjs';
 import { createAirRouter } from './air-router.mjs';
@@ -5,6 +7,11 @@ import { createLandRouter } from './land-router.mjs';
 import { createSeaAirRouter } from './sea-air-router.mjs';
 import { createCountryAvoidance } from './land-mask.mjs';
 import { COORDINATE_PATTERN, combineViaRoutes, viaTokens } from './via-router.mjs';
+
+// Internal segment and comparison calls inherit the outer request's synchronous scope.
+function scoped(compute) {
+  return (input) => withCostParams(resolveCostParams(input.params), () => compute(input));
+}
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
 const passageTypes = new Set(['chokepoint', 'airspace', 'sea_area']);
@@ -499,8 +506,8 @@ export function createRouter(compiledGraph) {
     resolveAvoid,
     resolveVia,
     searchNodes,
-    findRoutes,
-    compareDisruption,
+    findRoutes: scoped(findRoutes),
+    compareDisruption: scoped(compareDisruption),
     chokepoints: [
       ...(compiledGraph.chokepoints?.passages ?? []),
       ...(compiledGraph.chokepoints?.airspaces ?? []),
