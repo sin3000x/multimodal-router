@@ -33,8 +33,8 @@
 ### 2. 节点编码规范与解析优先级
 
 - **标准编码**：城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容标准锚点 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。
-- **解析顺序**：精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。
-- **等价归一化**：不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。
+- **解析顺序**：精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名（含 `CNSZX` / `CNCAN` / `IDBTH` 等常用行业代码）。
+- **等价归一化**：不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。
 
 ### 3. 节点避让、咽喉耦合与空域绕行规则
 
@@ -78,7 +78,7 @@
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
+| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、常用行业代码（如 CNSZX、CNCAN）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。避让机场、机场所在国家或覆盖机场的空域会筛掉相关空运航段。GET 请求可用英文逗号分隔。 |
@@ -230,7 +230,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
+| `from` | `string \| object` | 必填 | `—` | 起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、常用行业代码（如 CNSZX、CNCAN）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。 |
 | `to` | `string \| object` | 必填 | `—` | 目的地节点，解析规则同 from（如 NLAMS、AEDXB）。 |
 | `modes` | `string[] \| string` | 可选 | `["sea","air","rail","road"]` | 启用的运输方式。可选值：sea（海运）、air（空运）、sea-air（海空联运，需显式传入，默认不开启以保持默认槽位与快照兼容）、rail（铁路）、road（公路）；GET 请求可用英文逗号分隔。 |
 | `avoid` | `string[] \| string` | 可选 | `[]` | 需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算。空运使用与路径计算相同的避让规则。 |

@@ -42,42 +42,11 @@ const MAJOR_AIR_CARGO_HUBS = new Set([
   'ADD', 'NBO', 'JNB', 'CAI', 'GRU', 'BOG', 'SCL', 'MEX',
 ]);
 
-// Historical IDs preserved in `legacyIds` and `aliases` for backward compatibility
-const LEGACY_ID_MAP = {
-  CNSNZ: ['CNSZX', 'CITY_SZ'],
-  CNGGZ: ['CNCAN', 'CITY_GZ'],
-  IDBTM: ['IDBTH', 'CITY_BTH'],
-  HKHKG: ['CITY_HK'],
-  AEDXB: ['CITY_DXB'],
-  NLAMS: ['CITY_AMS'],
-  HUBUD: ['CITY_BUD'],
-  TRIST: ['CITY_IST'],
-  GBLON: ['CITY_LON'],
-  ESMAD: ['CITY_MAD'],
-  ITROM: ['CITY_ROM'],
-  PLWAW: ['CITY_WAW'],
-  ZAJNB: ['CITY_JNB'],
-  SARUH: ['CITY_RUH'],
-  EGCAI: ['CITY_CAI'],
-  KWKWI: ['CITY_KWI'],
-  QADOH: ['CITY_DOH'],
-  MXMEX: ['CITY_MEX'],
-  COBOG: ['CITY_BOG'],
-  CLSCL: ['CITY_SCL'],
-  PELIM: ['CITY_LIM'],
-  BRSAO: ['CITY_SAO'],
-  RUMOW: ['CITY_MOW'],
-  MYKUL: ['CITY_KUL'],
-  PHMNL: ['CITY_MNL'],
-  THBKK: ['CITY_BKK'],
-  IDJKT: ['CITY_JKT'],
-  JPTYO: ['CITY_TYO'],
-  OMMCT: ['CITY_MCT'],
-  ETADD: ['CITY_ADD'],
-  JOAMM: ['CITY_AMM'],
-  CNYTN: ['PORT_YANTIAN'],
-  SZX: ['AP_SZX'],
-  CN: ['CTY_CN'],
+// Common industry UN/LOCODE alternates folded into node `aliases`
+const INDUSTRY_CODE_ALIASES = {
+  CNSNZ: ['CNSZX'],
+  CNGGZ: ['CNCAN'],
+  IDBTM: ['IDBTH'],
 };
 
 function roundCoord(val) {
@@ -908,7 +877,6 @@ async function main() {
         marnetVertexId: existing.marnetVertexId ?? node.marnetVertexId,
         snapDistanceKm: existing.snapDistanceKm ?? node.snapDistanceKm,
         aliases: [...new Set([...(existing.aliases ?? []), ...(node.aliases ?? [])])],
-        legacyIds: [...new Set([...(existing.legacyIds ?? []), ...(node.legacyIds ?? [])])],
       };
       nodesById.set(merged.id, merged);
       if (mergedFunctions.has('port') && merged.code) {
@@ -926,7 +894,6 @@ async function main() {
       ...(refIds.length ? { refId: node.refId ?? refIds[0], refIds } : {}),
       functions: [...new Set(node.functions ?? [node.type])],
       aliases: [...new Set(node.aliases ?? [])],
-      legacyIds: [...new Set(node.legacyIds ?? [])],
     };
     nodesById.set(created.id, created);
     if (created.functions.includes('port') && created.code) {
@@ -958,8 +925,8 @@ async function main() {
       (anchor.kind === 'airport' && anchor.codes?.iata);
     const code = hasStandardCode ? id : null;
     const codeStandard = hasStandardCode ? CODE_STANDARD_BY_KIND[anchor.kind] : 'custom';
-    const legacyIds = LEGACY_ID_MAP[id] ?? [];
-    const aliases = [...(anchor.aliases ?? []), ...(code ? [code] : []), anchor.id, ...legacyIds];
+    const industryAliases = INDUSTRY_CODE_ALIASES[id] ?? [];
+    const aliases = [...(anchor.aliases ?? []), ...(code ? [code] : []), anchor.id, ...industryAliases];
 
     const node = {
       id,
@@ -976,7 +943,6 @@ async function main() {
       lon: normalizeLon(anchor.lon),
       lat: anchor.lat,
       aliases,
-      legacyIds,
       curated: true,
       verified: anchor.basis === 'verified',
     };
@@ -1046,17 +1012,15 @@ async function main() {
 
   // 3. Curated rail/land corridor nodes (with UN/LOCODE IDs like DEDUI, KZAAU, AZBAK, GETBS, CNALA, PLMLW, CNMZH, RUZAB)
   for (const rNode of corridorsCfg.nodes) {
-    const legacyIds = rNode.legacyIds ?? [];
     registerNode({
       ...rNode,
-      aliases: [...(rNode.aliases ?? []), ...(rNode.code ? [rNode.code] : []), ...legacyIds],
-      legacyIds,
+      aliases: [...(rNode.aliases ?? []), ...(rNode.code ? [rNode.code] : [])],
       curated: true,
     });
   }
 
   // 4. Ingest global public ports directly under raw 5-char UN/LOCODE IDs
-  const legacyCityUmbrellaCodes = new Set(['CNSZX', 'CNCAN']);
+  const cityUmbrellaCodes = new Set(['CNSZX', 'CNCAN']);
   const sourceCodeCorrections = new Map([['EG|Ras Budran', 'EGRAB']]);
   let publicPortsLoaded = 0;
   let publicPortsSnapped = 0;
@@ -1069,7 +1033,7 @@ async function main() {
     const rawLocode = typeof props.port === 'string' ? props.port.trim().toUpperCase() : '';
     const locode = sourceCodeCorrections.get(`${rawLocode}|${props.name ?? ''}`) ?? rawLocode;
     if (!/^[A-Z]{2}[A-Z0-9]{3}$/.test(locode)) continue;
-    if (legacyCityUmbrellaCodes.has(locode)) continue;
+    if (cityUmbrellaCodes.has(locode)) continue;
     publicPortsLoaded++;
 
     const snap = snapToMarnet(lon, lat, 200);
@@ -1173,18 +1137,9 @@ async function main() {
   };
   const zhNames = supplyRef.zhNames ?? {};
 
-  // Propagate reference anchor aliases (including publicNetworkAnchors) and deprecated->replaced_by IDs
+  // Propagate reference anchor aliases (including publicNetworkAnchors) and skip deprecated anchors
   for (const reference of supplyRef.anchors) {
-    if (reference.deprecated && reference.replaced_by) {
-      const target = nodeByRefId.get(reference.replaced_by) ?? nodesById.get(shortRefId(reference.replaced_by));
-      if (target) {
-        const oldShort = shortRefId(reference.id);
-        const extraLegacy = [oldShort, reference.id].filter((v) => v && v !== target.id);
-        target.legacyIds = [...new Set([...(target.legacyIds ?? []), ...extraLegacy])];
-        target.aliases = [...new Set([...(target.aliases ?? []), ...extraLegacy, ...(reference.aliases ?? [])])];
-      }
-      continue;
-    }
+    if (reference.deprecated) continue;
     if (publicNetworkAnchors.has(reference.id) && reference.aliases?.length) {
       const target = nodeByRefId.get(reference.id) ?? nodesById.get(anchorToShortId(reference));
       if (target) {

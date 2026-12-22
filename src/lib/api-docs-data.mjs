@@ -12,7 +12,7 @@ const ROUTE_COMMON_PARAMS = [
     type: 'string | object',
     required: true,
     defaultValue: '—',
-    desc: '起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、旧 ID（如 CNSZX、CITY_SZ）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。',
+    desc: '起运地节点。优先使用词表标准 ID（如 CNSNZ、PVG）或参考仓标准 ID（如 city:CNSNZ、port:CNYTN），也支持中英文别名、常用行业代码（如 CNSZX、CNCAN）或坐标（"114.05,22.54" / {"lon":114.05,"lat":22.54}）。',
   },
   {
     name: 'to',
@@ -439,8 +439,8 @@ export const API_CONVENTIONS = [
     title: '节点编码规范与解析优先级',
     items: [
       { label: '标准编码', text: '城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容标准锚点 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。' },
-      { label: '解析顺序', text: '精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。' },
-      { label: '等价归一化', text: '不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。' },
+      { label: '解析顺序', text: '精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名（含 `CNSZX` / `CNCAN` / `IDBTH` 等常用行业代码）。' },
+      { label: '等价归一化', text: '不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。' },
     ],
   },
   {

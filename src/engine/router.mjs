@@ -22,7 +22,6 @@ export function createRouter(compiledGraph) {
   const portGroups = compiledGraph.portGroups ?? {};
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const nodeByRefId = new Map();
-  const nodeByLegacyId = new Map();
   const nodeByCode = new Map();
   const nodesByAlias = new Map();
   const searchTermsById = new Map();
@@ -68,9 +67,6 @@ export function createRouter(compiledGraph) {
     for (const rid of node.refIds ?? (node.refId ? [node.refId] : [])) {
       nodeByRefId.set(rid, node);
     }
-    for (const lid of node.legacyIds ?? []) {
-      nodeByLegacyId.set(lid, node);
-    }
     if (node.code) {
       const cKey = node.code.trim().toUpperCase();
       // Prefer curated nodes over raw dataset entries when codes overlap
@@ -82,7 +78,7 @@ export function createRouter(compiledGraph) {
       node.name_zh,
       node.name_en,
     ].map(fold).filter(Boolean);
-    const codes = [node.id, node.code, ...(node.legacyIds ?? [])].map(fold).filter(Boolean);
+    const codes = [node.id, node.code].map(fold).filter(Boolean);
     const groupAliases = Object.hasOwn(portGroups, node.id) ? portGroups[node.id].aliases : [];
     const aliases = [...(node.aliases ?? []), ...groupAliases].map(fold).filter(Boolean);
     searchTermsById.set(node.id, { names, codes, aliases });
@@ -120,7 +116,6 @@ export function createRouter(compiledGraph) {
     const direct = nodeById.get(str);
     if (direct?.curated) return direct;
     if (nodeByRefId.has(str)) return nodeByRefId.get(str);
-    if (nodeByLegacyId.has(str)) return nodeByLegacyId.get(str);
     if (direct) return direct;
 
     const coordMatch = str.match(COORDINATE_PATTERN);

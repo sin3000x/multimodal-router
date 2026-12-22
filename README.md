@@ -24,7 +24,7 @@
 - **机场 (`airport`)**：直接使用 **IATA 三字码**（如 `SZX`、`HKG`、`AMS`、`DXB`、`IST`、`ICN`、`LAX`）。
 - **港口与城市 (`port` / `city`)**：直接使用 **UN/LOCODE 五位码**（如 `CNSNZ`、`CNSGH`、`CNYTN`、`CNSHK`、`HKHKG`、`NLRTM`、`NLAMS`、`AEJEA`、`SADMM`、`SAJED`、`MXLZC`、`MXVER`）；同址城市与港口（如 `HKHKG`、`TRIST`、`OMMCT`）统一合并为多职能节点（`functions: ['city', 'port']`）。
 - **陆铁枢纽与口岸**：有 UN/LOCODE 者复用标准码（`CNALA`、`PLMLW`、`CNMZH`、`RUZAB`、`DEDUI`、`KZAAU`、`AZBAK`、`GETBS`、`KENBO`、`UGKLA`、`ZMLUN`、`SDKRT`），无通用编码的咽喉/空域/边界走廊保留规范语义编码（`CP_*`、`AS_*`、`BORDER_*`、`RB_KHORGOS`、`SEA_CASPIAN`）。
-- **标准锚点 ID 与向后兼容**：同时支持传入 `<kind>:<code>` 格式的锚点 ID（如 `city:CNSNZ`、`port:CNYTN`、`chokepoint:strait-of-hormuz`、`airspace:russia`），以及保留的旧编号（`CNSZX`、`CNCAN`、`IDBTH`、`CITY_SZ`、`PORT_YANTIAN`、`AP_SZX`、`CTY_CN` 等），查询与 `avoid` 会自动归一化至引擎标准编码并共享同一缓存键。
+- **标准锚点 ID 与行业别名**：同时支持传入 `<kind>:<code>` 格式的锚点 ID（如 `city:CNSNZ`、`port:CNYTN`、`chokepoint:strait-of-hormuz`、`airspace:russia`），以及常用的行业代码别名（`CNSZX`、`CNCAN`、`IDBTH`），查询与 `avoid` 会自动归一化至引擎标准编码并共享同一缓存键。
 
 ## 避免冗余重算（参考 WorldMonitor 模式）
 

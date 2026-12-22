@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRouterService } from '../src/server.mjs';
 
-test('HTTP service endpoints, canonical caching across standard & legacy aliases, and snapshot compatibility', async () => {
+test('HTTP service endpoints, canonical caching across standard & industry aliases, and snapshot compatibility', async () => {
   const tempDir = mkdtempSync(join(tmpdir(), 'mmr-srv-'));
   const dbPath = join(tempDir, 'srv-cache.sqlite');
 
@@ -137,7 +137,7 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const cpData = await cpRes.json();
     assert.ok(cpData.chokepoints.some((c) => c.id === 'CP_SUEZ' && c.refId === 'chokepoint:suez-canal'));
 
-    // 4. POST /v1/routes miss -> alias, refId & legacy IDs share exact same cache entry!
+    // 4. POST /v1/routes miss -> alias & refId share exact same cache entry!
     const r1 = await fetch(`${baseUrl}/v1/routes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -154,11 +154,11 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.ok(!d1.routes.some((r) => r.mode === 'sea' && r.destGateway.id === 'DEDUI'));
     assert.ok(d1.routes.length >= 3);
 
-    // Querying via Chinese names, legacy IDs, or reference IDs (<kind>:<code>) hits same canonical cache entry
+    // Querying via Chinese names, industry aliases, or reference IDs (<kind>:<code>) hits same canonical cache entry
     const r2 = await fetch(`${baseUrl}/v1/routes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ from: 'CITY_SZ', to: '阿姆斯特丹', maxRoutes: 6 }),
+      body: JSON.stringify({ from: 'CNSZX', to: '阿姆斯特丹', maxRoutes: 6 }),
     });
     assert.equal(r2.status, 200);
     const d2 = await r2.json();

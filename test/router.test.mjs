@@ -124,14 +124,15 @@ test('Node IDs reuse ISO-3166-1, IATA, and UN/LOCODE standard codes without synt
   assert.equal(router.resolveNode('chokepoint:strait-of-hormuz')?.id, 'CP_HORMUZ');
   assert.equal(router.resolveNode('airspace:russia')?.id, 'AS_RUSSIA');
 
-  // Legacy IDs resolve cleanly to canonical standard IDs
+  // Industry alternate UN/LOCODE aliases resolve cleanly to canonical standard IDs
   assert.equal(router.resolveNode('CNSZX')?.id, 'CNSNZ');
   assert.equal(router.resolveNode('CNCAN')?.id, 'CNGGZ');
   assert.equal(router.resolveNode('IDBTH')?.id, 'IDBTM');
-  assert.equal(router.resolveNode('CITY_SZ')?.id, 'CNSNZ');
-  assert.equal(router.resolveNode('PORT_YANTIAN')?.id, 'CNYTN');
-  assert.equal(router.resolveNode('AP_SZX')?.id, 'SZX');
-  assert.equal(router.resolveNode('RAIL_DUISBURG')?.id, 'DEDUI');
+  assert.equal(router.resolveNode('CITY_SZ'), null);
+  assert.equal(router.resolveNode('PORT_YANTIAN'), null);
+  assert.equal(router.resolveNode('AP_SZX'), null);
+  assert.equal(router.resolveNode('RAIL_DUISBURG'), null);
+  assert.ok(graph.nodes.every((n) => !('legacyIds' in n)));
 
   // Decoupled clean geographic names
   assert.equal(router.resolveNode('CP_CAPE')?.name_zh, '好望角');
@@ -965,11 +966,10 @@ test('Reference contract metadata and Ukraine fallback box are preserved', () =>
   assert.ok(hkgNode?.refIds?.includes('port:HKHKG'));
 });
 
-test('Port code aliases, deprecated replacements, UNECE names, and source corrections resolve cleanly', () => {
+test('Port code aliases, UNECE names, and source corrections resolve cleanly', () => {
   const cases = [
     ['AEFUJ', 'AEFJR'],
     ['Al Fujayrah', 'AEFJR'],
-    ['EGSUE', 'EGSUZ'],
     ['As Suways', 'EGSUZ'],
     ['Sokhna Port', 'EGSOK'],
     ['CNTXG', 'CNXIP'],

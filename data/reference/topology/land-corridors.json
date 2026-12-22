@@ -17,9 +17,6 @@
       "type": "rail_border",
       "code": "CNALA",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RB_ALASHANKOU"
-      ],
       "name_zh": "阿拉山口",
       "name_en": "Alashankou",
       "country": "CN",
@@ -51,9 +48,6 @@
       "type": "rail_border",
       "code": "CNMZH",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RB_MANZHOULI"
-      ],
       "name_zh": "满洲里",
       "name_en": "Manzhouli",
       "country": "CN",
@@ -70,9 +64,6 @@
       "type": "rail_border",
       "code": "RUZAB",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RB_ZABAYKALSK"
-      ],
       "name_zh": "后贝加尔斯克",
       "name_en": "Zabaykalsk",
       "country": "RU",
@@ -97,9 +88,6 @@
       "type": "ferry_port",
       "code": "KZAAU",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RAIL_AKTAU"
-      ],
       "name_zh": "阿克套港",
       "name_en": "Aktau",
       "country": "KZ",
@@ -129,9 +117,6 @@
       "type": "ferry_port",
       "code": "AZBAK",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RAIL_BAKU"
-      ],
       "name_zh": "巴库港",
       "name_en": "Baku",
       "country": "AZ",
@@ -147,9 +132,6 @@
       "type": "hub",
       "code": "GETBS",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RAIL_TBILISI"
-      ],
       "name_zh": "第比利斯",
       "name_en": "Tbilisi",
       "country": "GE",
@@ -179,9 +161,6 @@
       "type": "rail_border",
       "code": "PLMLW",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RB_MALASZEWICZE"
-      ],
       "name_zh": "马拉舍维奇",
       "name_en": "Malaszewicze",
       "country": "PL",
@@ -199,9 +178,6 @@
       "type": "hub",
       "code": "DEDUI",
       "codeStandard": "UN/LOCODE",
-      "legacyIds": [
-        "RAIL_DUISBURG"
-      ],
       "name_zh": "杜伊斯堡",
       "name_en": "Duisburg",
       "country": "DE",
