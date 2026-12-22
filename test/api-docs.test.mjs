@@ -10,13 +10,13 @@ import {
   API_STATUS_CODES,
   buildRequestSpec,
   shellQuote,
-} from '../public/api-docs-data.js';
+} from '../src/lib/api-docs-data.mjs';
 import { PARAM_DEFS } from '../src/engine/params.mjs';
 import { renderApiMarkdown, renderParametersMarkdown } from '../scripts/generate-api-docs.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
-test('API_ENDPOINTS covers all 10 HTTP endpoints with complete metadata', () => {
+test('API_ENDPOINTS covers all 9 HTTP endpoints with complete metadata', () => {
   const expectedPaths = [
     '/v1/routes',
     '/v1/routes/compare',
@@ -26,7 +26,6 @@ test('API_ENDPOINTS covers all 10 HTTP endpoints with complete metadata', () => 
     '/v1/chokepoints',
     '/v1/graph/nodes',
     '/v1/graph/links',
-    '/v1/snapshots/risk-radar',
     '/health',
   ];
   assert.deepEqual(
@@ -54,10 +53,10 @@ test('API_ENDPOINTS covers all 10 HTTP endpoints with complete metadata', () => 
   assert.ok(API_STATUS_CODES.some((s) => s.code.startsWith('413')));
 });
 
-test('docs/API.md stays in sync with public/api-docs-data.js', async () => {
+test('docs/API.md stays in sync with src/lib/api-docs-data.mjs', async () => {
   const actual = await readFile(join(ROOT_DIR, 'docs', 'API.md'), 'utf8');
   const expected = renderApiMarkdown();
-  assert.equal(actual, expected, 'docs/API.md is out of sync with public/api-docs-data.js; run npm run docs:api');
+  assert.equal(actual, expected, 'docs/API.md is out of sync with src/lib/api-docs-data.mjs; run npm run docs:api');
 });
 
 test('buildRequestSpec generates valid POST/GET specs and shell-safe cURL commands', () => {
@@ -119,23 +118,6 @@ test('buildRequestSpec generates valid POST/GET specs and shell-safe cURL comman
   assert.equal(healthSpec.curl, "curl 'http://localhost:4180/health'");
 
   assert.equal(shellQuote("a'b"), "'a'\"'\"'b'");
-});
-
-test('index.html exposes upgraded API 说明 dialog and tabs', async () => {
-  const html = await readFile(join(ROOT_DIR, 'public', 'index.html'), 'utf8');
-  assert.ok(html.includes('>API 说明</button>'));
-  assert.ok(html.includes('<h2 id="api-catalog-title">API 说明</h2>'));
-  for (const id of [
-    'api-panel-docs',
-    'api-panel-dict',
-    'api-panel-guide',
-    'api-nav',
-    'api-try-btn',
-    'api-live-box',
-    'api-guide-grid',
-  ]) {
-    assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
-  }
 });
 
 test('parameter guide covers every model key and stays in sync with definitions', async () => {

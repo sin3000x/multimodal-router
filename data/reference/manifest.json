@@ -1,0 +1,267 @@
+{
+  "name": "supply-network-reference",
+  "version": "1.5.2",
+  "counts": {
+    "anchors": 579,
+    "regions": 13,
+    "sites": 34,
+    "lanes": 97,
+    "watchlist_anchors": 219,
+    "watchlist_core": 134,
+    "keyword_rules": 123,
+    "transfer_ports": 93,
+    "sea_hubs": 88,
+    "sea_air_hubs": 12,
+    "sea_air_pairs": 15,
+    "chokepoints_with_port_sides": 3
+  },
+  "files": {
+    "port-groups.json": {
+      "bytes": 561,
+      "sha256": "8b160d4894bbecff09d3fdb099111f2a9ee341f61dc159c18424214ef648eb37"
+    },
+    "anchors.json": {
+      "bytes": 239127,
+      "sha256": "2d302d17b4336681c860ca37ebb044c2373013615f4b0dd4825ca2fcc7bc66e9"
+    },
+    "regions.json": {
+      "bytes": 2582,
+      "sha256": "a4de1816e39c1ef43448da26364048821911cd743892e298b7c3b1b8cf697fbc"
+    },
+    "sites.json": {
+      "bytes": 6395,
+      "sha256": "8fe65eb1f9f0f6c79558da12e998eac9567e1c03d714628d5880cc24b8f72e2e"
+    },
+    "lanes.json": {
+      "bytes": 525332,
+      "sha256": "de2f9388ea477b5cc027b54e3610abeeb6f4e5bb2c3835cbf4f219c8a73a14b7"
+    },
+    "watchlist.json": {
+      "bytes": 146997,
+      "sha256": "35a43aff9d7f17e020bf7debd461f36051a22fb09caea0975af84509c8345fae"
+    },
+    "watchlist.csv": {
+      "bytes": 28787,
+      "sha256": "bcf3aa09f02875c64fa9747c152f99eb4badcbea2c6111642ab8b6522743d9c2"
+    },
+    "LICENSE": {
+      "bytes": 3311,
+      "sha256": "f2c0471d70534a44504f0e55c4a416bbbab623e07a7db1977623de977b8eeb25"
+    },
+    "NOTICE": {
+      "bytes": 3147,
+      "sha256": "40baeaed8935875ed64bdf93877d01a2e4d8da1b1841106cad211ca3f1ae5303"
+    },
+    "README.md": {
+      "bytes": 25419,
+      "sha256": "480fced80feb75f33f8973db1cbf888784ecd1040e2d11d0c9de93451df5147b"
+    },
+    "CHANGELOG.md": {
+      "bytes": 7381,
+      "sha256": "c1ad7e41678f54c14ce2225e57781f78ab103821630947fee0df66ed59686a95"
+    },
+    "schema/air-freighter-links.schema.json": {
+      "bytes": 364,
+      "sha256": "f3be1eca6dcbfc944de42db8dbcfdedfe87ba260931c73b022e01974cc4f25b4"
+    },
+    "schema/anchor.schema.json": {
+      "bytes": 3760,
+      "sha256": "04e19ce7f5d2ff5fc63ed6ee41b23fdd1a3f870f8821bd6786237f311e850c80"
+    },
+    "schema/catalog-airport.schema.json": {
+      "bytes": 3587,
+      "sha256": "f2277e7ce842dac3cc9f14570c180d8bde60243f0671791a2906f4cdd1b99866"
+    },
+    "schema/catalog-port.schema.json": {
+      "bytes": 4271,
+      "sha256": "ff23ee29b6e2a354d38573fea3dd4a2e210af650fdfed4b919552998c3ecbd56"
+    },
+    "schema/chokepoint-bindings.schema.json": {
+      "bytes": 2926,
+      "sha256": "3f056ea127608996737053671c3b812dab391147f9cb5eb16d85e0f45181a78c"
+    },
+    "schema/countries-geo.schema.json": {
+      "bytes": 3510,
+      "sha256": "8e857ad693a4a8464ef48fbdffbc86fd6bc31be9733ab6322ec5dc49382801cd"
+    },
+    "schema/event.schema.json": {
+      "bytes": 4532,
+      "sha256": "7ad04ab3de6e0704590077a339b1be976559ae4c92ab813f1ad3992b0a9cb2a1"
+    },
+    "schema/keywords.schema.json": {
+      "bytes": 1199,
+      "sha256": "a29aaf2c1e8405cab29f863263db75a5de4967b421ddfc344f6d70668d86104a"
+    },
+    "schema/land-corridors.schema.json": {
+      "bytes": 3447,
+      "sha256": "7b1d7772189eecd965a347d49c276f607822d017a2bc1e41884d9291cdc19b5f"
+    },
+    "schema/lane.schema.json": {
+      "bytes": 2147,
+      "sha256": "bde65817caa4fef5c062965e1a802223bf319ba1603f000fb1c5b6f9d7ec1f1f"
+    },
+    "schema/port-groups.schema.json": {
+      "bytes": 347,
+      "sha256": "7745778d2255b8180fa4e1f7c8b85b1f4ba20cf9962b971775030c1367e5f65a"
+    },
+    "schema/region.schema.json": {
+      "bytes": 1073,
+      "sha256": "b04899339104d60f7d1c2048729bc192ece07ff4dc14d26ec2bf4db89789cc49"
+    },
+    "schema/site.schema.json": {
+      "bytes": 1011,
+      "sha256": "43b4f7e5717a7665e5785f556029ccc622b2328e84770041e90c12ccb969f07f"
+    },
+    "schema/transfer-hubs.schema.json": {
+      "bytes": 2937,
+      "sha256": "061f3741e43661c48e467f269652f9484d765e61f22b580b1b957bd66cbd9e83"
+    },
+    "schema/upstream-datasets.schema.json": {
+      "bytes": 1354,
+      "sha256": "b7598f553733dd3409b280a6841686bbcf2a2cf296e1665d50a36bd7ae13209b"
+    },
+    "schema/zh-names.schema.json": {
+      "bytes": 614,
+      "sha256": "74a89166286c1016df54c9d8868e8e28f9355b058774ecb8338c32cb88b0baaf"
+    },
+    "sources/upstream-datasets.json": {
+      "bytes": 3436,
+      "sha256": "c93af6465fbd44ecca89f3adef5b6e6f968d7bc9efcbb36bb26fa6575639a911"
+    },
+    "i18n/zh-names.json": {
+      "bytes": 464090,
+      "sha256": "e54a6b2ef0075f4b970ed8fabce560986a3a16d866d54a560c94d0edc39c43f5"
+    },
+    "geo/countries.geojson": {
+      "bytes": 196545,
+      "sha256": "f3c3809ba4e5e6be83a953b2a43c977e9a14b134a42194324fb4e83093f3af21"
+    },
+    "topology/air-freighter-links.json": {
+      "bytes": 1029,
+      "sha256": "b482689803c0709a378abf7a1ad051ddc79ac13a4a2c6964f1436c630e87322e"
+    },
+    "topology/chokepoint-bindings.json": {
+      "bytes": 2484,
+      "sha256": "b0c38995737b09f0e656f44d724db02b5bfd65d68d78818d37004fd26c9854fc"
+    },
+    "topology/land-corridors.json": {
+      "bytes": 28486,
+      "sha256": "3851005c25dc144e0405b3e15afb2348c829cf0513072c7972c32350bb04f7a3"
+    },
+    "topology/transfer-hubs.json": {
+      "bytes": 18022,
+      "sha256": "f1603ba049d2740a2163683251967b189ccb4f13b7e9ecf17dbcdbd4fc5314d4"
+    },
+    "raw/airports.csv": {
+      "sha256": "50cce6903579b47937c293027b9e20777e2cf254991e92b977d190737bfc025d"
+    },
+    "raw/fir_boundaries.geojson": {
+      "sha256": "a3d5c0e0b7c9c27a5cbef3dba9c0153e8efb7ddb163be4072239f1d58d57c85e"
+    },
+    "raw/ne_10m_roads.geojson": {
+      "sha256": "66a0c7b438e92fd124822cc5921cfa11042f48c294ade5e0f03f2c6640fd0248"
+    },
+    "catalog-diff.json": {
+      "bytes": 974,
+      "sha256": "9a36b07fa95f5be9051ea98df4d23e8b9cc5313b99476aa204352222c800650c"
+    },
+    "catalog-quality.json": {
+      "bytes": 328911,
+      "sha256": "8654cf7f35abb337927c005a7324b820bc0f4398b0d274313b03690b91af7c91"
+    },
+    "catalog-ports/records.json": {
+      "bytes": 47977861,
+      "sha256": "af2ce4880d177e4e6d1a3535e6889d67ae9390012dcb672ee55c70a0cb14dc4e"
+    },
+    "catalog-ports/records.csv": {
+      "bytes": 30133212,
+      "sha256": "1171cd8d8e21b945442da4c70f8a1ebe963f3dfa919177c0bbe8d8e53364ff55"
+    },
+    "catalog-ports/by-code.json": {
+      "bytes": 763053,
+      "sha256": "550ef146d73086452b9a7274dadceec5ce69b934f8ac56bc841e0e90c5114cac"
+    },
+    "catalog-ports/by-routable.json": {
+      "bytes": 335034,
+      "sha256": "74bcb0d8c42be76594764605b98e95719d8f6a7d79e2794c70cc8fb0b1aa6e35"
+    },
+    "catalog-ports/schema.json": {
+      "bytes": 4271,
+      "sha256": "ff23ee29b6e2a354d38573fea3dd4a2e210af650fdfed4b919552998c3ecbd56"
+    },
+    "catalog-ports/rules.json": {
+      "bytes": 2030,
+      "sha256": "7ecb7d0cf89757cb7dd9b9dd422abe61c24af4c0a7c2c48cf17c9a1ca7a82bf3"
+    },
+    "catalog-ports/sources.json": {
+      "bytes": 1207,
+      "sha256": "37e818c68380c064028f7a300729dd7381cfd43f445ab6f6d016b74e8ac10b9c"
+    },
+    "catalog-ports/LICENSE": {
+      "bytes": 3311,
+      "sha256": "f2c0471d70534a44504f0e55c4a416bbbab623e07a7db1977623de977b8eeb25"
+    },
+    "catalog-ports/NOTICE": {
+      "bytes": 3147,
+      "sha256": "40baeaed8935875ed64bdf93877d01a2e4d8da1b1841106cad211ca3f1ae5303"
+    },
+    "catalog-ports/manifest.json": {
+      "bytes": 1411,
+      "sha256": "fcb745d78d9be021167d824d191944b08057f6d67a040724ef333679ed8a8442"
+    },
+    "supply-network-reference-v1.5.2-catalog-ports.tar.gz": {
+      "bytes": 1798872,
+      "sha256": "de7cb182dacc9dae05f6a04bb00bbe5586ef448f4e7077646aba71a2edac42ba"
+    },
+    "catalog-airports/records.json": {
+      "bytes": 7985682,
+      "sha256": "30fcfcd2630fc475b93b5b1079a276acfd529cca162398e2357a1b2494d57ef6"
+    },
+    "catalog-airports/records.csv": {
+      "bytes": 5060320,
+      "sha256": "21dc794a9aa258c0fa44d4ade9b292651e3a06f04e97b216632e16a232a33b0f"
+    },
+    "catalog-airports/by-code.json": {
+      "bytes": 262512,
+      "sha256": "d04d5f9ddacce7734affdd6d966ff3c68a65ef75b052372778f992db0ad295a7"
+    },
+    "catalog-airports/schema.json": {
+      "bytes": 3587,
+      "sha256": "f2277e7ce842dac3cc9f14570c180d8bde60243f0671791a2906f4cdd1b99866"
+    },
+    "catalog-airports/rules.json": {
+      "bytes": 2030,
+      "sha256": "7ecb7d0cf89757cb7dd9b9dd422abe61c24af4c0a7c2c48cf17c9a1ca7a82bf3"
+    },
+    "catalog-airports/sources.json": {
+      "bytes": 870,
+      "sha256": "eaae771daff0b2383606581a03e27d228307c4d4d2d56f709568fa2cacb0ffac"
+    },
+    "catalog-airports/LICENSE": {
+      "bytes": 3311,
+      "sha256": "f2c0471d70534a44504f0e55c4a416bbbab623e07a7db1977623de977b8eeb25"
+    },
+    "catalog-airports/NOTICE": {
+      "bytes": 3147,
+      "sha256": "40baeaed8935875ed64bdf93877d01a2e4d8da1b1841106cad211ca3f1ae5303"
+    },
+    "catalog-airports/manifest.json": {
+      "bytes": 1281,
+      "sha256": "68dc7652b16cf4cb9ffac40d4c6da4c93e130328be2ae05cd6cf1d6a4fd290e8"
+    },
+    "supply-network-reference-v1.5.2-catalog-airports.tar.gz": {
+      "bytes": 562430,
+      "sha256": "d6834ad931596895aa8b7018eb9fb067036f3d709dfa312421d775c1210006ed"
+    }
+  },
+  "catalogPacks": {
+    "catalog-ports": {
+      "archive": "supply-network-reference-v1.5.2-catalog-ports.tar.gz",
+      "records": 18611
+    },
+    "catalog-airports": {
+      "archive": "supply-network-reference-v1.5.2-catalog-airports.tar.gz",
+      "records": 3244
+    }
+  }
+}

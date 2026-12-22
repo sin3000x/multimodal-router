@@ -1,5 +1,4 @@
 data/raw/
-data/supply-network-reference/
 var/
 node_modules/
 .DS_Store

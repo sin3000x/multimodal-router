@@ -1,0 +1,40 @@
+{
+  "city:CNSNZ": [
+    "port:CNYTN",
+    "port:CNSHK",
+    "port:CNCWN",
+    "port:CNMWN",
+    "port:CNDCB"
+  ],
+  "city:CNGGZ": [
+    "port:CNNSA",
+    "port:CNHUA"
+  ],
+  "city:CNSGH": [
+    "port:CNSHA",
+    "port:CNYAN"
+  ],
+  "city:CNNGB": [
+    "port:CNZOS"
+  ],
+  "city:CNTSN": [
+    "port:CNXIP",
+    "port:CNTGU"
+  ],
+  "city:AEDXB": [
+    "port:AEJEA",
+    "port:AEPRA"
+  ],
+  "city:GBLON": [
+    "port:GBLGP",
+    "port:GBTIL"
+  ],
+  "city:IDJKT": [
+    "port:IDTPP"
+  ],
+  "city:IDBTM": [
+    "port:IDBUR",
+    "port:IDKAB",
+    "port:IDSKP"
+  ]
+}

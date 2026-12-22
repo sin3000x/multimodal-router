@@ -1,0 +1,166 @@
+[
+  {
+    "id": "east-asia",
+    "name": {
+      "en": "East Asia",
+      "zh": "东亚"
+    },
+    "lon": 117,
+    "lat": 38,
+    "aliases": [],
+    "order": 1
+  },
+  {
+    "id": "southeast-asia",
+    "name": {
+      "en": "Southeast Asia",
+      "zh": "东南亚"
+    },
+    "lon": 106,
+    "lat": 10,
+    "aliases": [],
+    "order": 2
+  },
+  {
+    "id": "western-pacific",
+    "name": {
+      "en": "Western Pacific",
+      "zh": "西太平洋"
+    },
+    "lon": 150,
+    "lat": 21,
+    "aliases": [
+      "Pacific"
+    ],
+    "order": 3
+  },
+  {
+    "id": "oceania",
+    "name": {
+      "en": "Oceania",
+      "zh": "大洋洲"
+    },
+    "lon": 142,
+    "lat": -28,
+    "aliases": [],
+    "order": 4
+  },
+  {
+    "id": "indian-ocean",
+    "name": {
+      "en": "Indian Ocean",
+      "zh": "印度洋"
+    },
+    "lon": 75,
+    "lat": -13,
+    "aliases": [],
+    "order": 5
+  },
+  {
+    "id": "central-south-asia",
+    "name": {
+      "en": "Central & South Asia",
+      "zh": "中亚与南亚"
+    },
+    "lon": 91,
+    "lat": 37,
+    "aliases": [
+      "Asia",
+      "South Asia",
+      "Central Asia"
+    ],
+    "order": 6
+  },
+  {
+    "id": "middle-east",
+    "name": {
+      "en": "Middle East",
+      "zh": "中东"
+    },
+    "lon": 48,
+    "lat": 27,
+    "aliases": [],
+    "order": 7
+  },
+  {
+    "id": "europe",
+    "name": {
+      "en": "Europe",
+      "zh": "欧洲"
+    },
+    "lon": 15,
+    "lat": 51,
+    "aliases": [
+      "Western Europe",
+      "Southern Europe",
+      "Northern Europe",
+      "Eastern Europe",
+      "西欧",
+      "南欧",
+      "北欧",
+      "东欧"
+    ],
+    "order": 8
+  },
+  {
+    "id": "arctic",
+    "name": {
+      "en": "Arctic",
+      "zh": "北极"
+    },
+    "lon": 0,
+    "lat": 74,
+    "aliases": [],
+    "order": 9
+  },
+  {
+    "id": "africa",
+    "name": {
+      "en": "Africa (other)",
+      "zh": "非洲（其他）"
+    },
+    "lon": 16,
+    "lat": 3,
+    "aliases": [
+      "Africa"
+    ],
+    "order": 10
+  },
+  {
+    "id": "southern-africa",
+    "name": {
+      "en": "Southern Africa",
+      "zh": "南部非洲"
+    },
+    "lon": 26,
+    "lat": -25,
+    "aliases": [],
+    "order": 11
+  },
+  {
+    "id": "north-america",
+    "name": {
+      "en": "North & Central America",
+      "zh": "北美与中美"
+    },
+    "lon": -98,
+    "lat": 43,
+    "aliases": [
+      "North America"
+    ],
+    "order": 12
+  },
+  {
+    "id": "south-america",
+    "name": {
+      "en": "South America",
+      "zh": "南美"
+    },
+    "lon": -60,
+    "lat": -16,
+    "aliases": [
+      "Latin America"
+    ],
+    "order": 13
+  }
+]

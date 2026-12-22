@@ -1,0 +1,63 @@
+[
+  {
+    "name": "marnet_searoute.geojson",
+    "url": "https://raw.githubusercontent.com/genthalili/searoute-py/ce2d02813fd0c67dbc50428ffd5511c7485c13f7/searoute/data/marnet_searoute.geojson",
+    "license": "NOASSERTION (ORNL / Eurostat data; searoute-py code Apache-2.0)",
+    "licenseSource": "https://github.com/genthalili/searoute-py#data-sources",
+    "purpose": "全球海运航段与通道",
+    "sha256": "699bfecdee086c69768324ae98b49ba8d028a44e064df91e0a1728646bf20374",
+    "publishRaw": false
+  },
+  {
+    "name": "ports.geojson",
+    "url": "https://raw.githubusercontent.com/genthalili/searoute-py/ce2d02813fd0c67dbc50428ffd5511c7485c13f7/searoute/data/ports.geojson",
+    "license": "NOASSERTION (UNECE-derived data; searoute-py code Apache-2.0)",
+    "licenseSource": "https://github.com/genthalili/searoute-py#data-sources",
+    "purpose": "全球港口位置与 UN/LOCODE",
+    "sha256": "8398cb9554a19cf37f53f932f3842f58fbd94fce4c8e2704c3f5a4205ea5977e",
+    "publishRaw": false
+  },
+  {
+    "name": "airports.csv",
+    "url": "https://raw.githubusercontent.com/davidmegginson/ourairports-data/a72143c0bce3040286c5fef33d944bb083277d21/airports.csv",
+    "license": "Public Domain",
+    "licenseSource": "https://ourairports.com/data/",
+    "purpose": "机场坐标与代码",
+    "sha256": "50cce6903579b47937c293027b9e20777e2cf254991e92b977d190737bfc025d"
+  },
+  {
+    "name": "airline_routes.json",
+    "dataAsOf": "2026-09-25",
+    "url": "https://raw.githubusercontent.com/Jonty/airline-route-data/ff16a0749fd642e469a5f561a984e77ae3740b7f/airline_routes.json",
+    "license": "NOASSERTION (no data license specified)",
+    "licenseSource": "https://github.com/Jonty/airline-route-data",
+    "purpose": "按 IATA 索引的定期航线",
+    "sha256": "2c22df2d10c0145406d599e400505f047026f697373fb969a5039ac060f1d463",
+    "publishRaw": false
+  },
+  {
+    "name": "fir_boundaries.geojson",
+    "url": "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/40db44c1bf67738cf99bbe38c6b1540a93103bbb/Boundaries.geojson",
+    "license": "CC-BY-SA-4.0",
+    "licenseSource": "https://github.com/vatsimnetwork/vatspy-data-project",
+    "purpose": "飞行情报区多边形",
+    "sha256": "a3d5c0e0b7c9c27a5cbef3dba9c0153e8efb7ddb163be4072239f1d58d57c85e"
+  },
+  {
+    "name": "ne_10m_roads.geojson",
+    "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_roads.geojson",
+    "license": "Public Domain",
+    "licenseSource": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "purpose": "Natural Earth 1:10m 公路网",
+    "sha256": "66a0c7b438e92fd124822cc5921cfa11042f48c294ade5e0f03f2c6640fd0248"
+  },
+  {
+    "name": "unlocode-2025-1.zip",
+    "url": "https://opensource.unicc.org/un/unece/uncefact/vocab-locode/-/jobs/artifacts/2025-1/download?job=package-release",
+    "license": "CC-BY-4.0 (UN/CEFACT site footer: 'All UN/CEFACT standards are free to use under CC By 4.0 license'; UN/LOCODE /terms body restricts Site Materials to personal non-commercial use without redistribution — non-commercial use only, UNECE attribution retained, raw ZIP not redistributed)",
+    "licenseSource": "https://unlocode.unece.org/terms",
+    "purpose": "官方港口功能、状态、行政区和后备坐标",
+    "sha256": "ad409fc7149b10f98d61190c34d9daf78b78bb8b31464cc66de1a89d09b01b5d",
+    "publishRaw": false
+  }
+]

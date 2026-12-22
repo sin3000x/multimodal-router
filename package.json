@@ -9,7 +9,6 @@
   "scripts": {
     "fetch:data": "NODE_USE_ENV_PROXY=1 node scripts/fetch-datasets.mjs",
     "build:graph": "node scripts/build-graph.mjs",
-    "precompute": "node scripts/precompute.mjs",
     "docs:api": "node scripts/generate-api-docs.mjs",
     "start": "node src/server.mjs",
     "service:start": "bash scripts/service.sh start",

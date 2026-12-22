@@ -751,7 +751,7 @@ async function main() {
   const bindings = supplyRef.chokepointBindings;
   const corridorsCfg = supplyRef.landCorridors;
   if (!bindings || !corridorsCfg) {
-    throw new Error('Missing topology files (chokepoint-bindings.json / land-corridors.json) in supply-network-reference.');
+    throw new Error('Missing topology files (chokepoint-bindings.json / land-corridors.json) in data/reference.');
   }
 
   if (!bindings.defaultClosedAirspaces?.length ||
@@ -937,7 +937,7 @@ async function main() {
     }
   }
 
-  // 1. Ingest curated reference anchors (countries, cities, ports, airports) from supply-network-reference
+  // 1. Ingest curated reference anchors (countries, cities, ports, airports) from data/reference
   const INGEST_KINDS = new Set(['country', 'city', 'port', 'airport']);
   const CODE_STANDARD_BY_KIND = {
     country: 'ISO-3166-1',
@@ -1337,7 +1337,6 @@ async function main() {
         manifestSha256: supplyRef.manifestSha256,
         generatedAt: supplyRef.manifest?.generated_at ?? supplyRef.manifest?.generatedAt ?? null,
         anchors: supplyRef.anchors.length,
-        lanes: supplyRef.lanes.length,
       },
     },
     counts,

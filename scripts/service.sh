@@ -16,7 +16,6 @@ CACHE_DB="$VAR_DIR/route-cache.sqlite"
 ENTRY_FILE="$ROOT_DIR/src/server.mjs"
 FETCH_FILE="$ROOT_DIR/scripts/fetch-datasets.mjs"
 BUILD_GRAPH_FILE="$ROOT_DIR/scripts/build-graph.mjs"
-PRECOMPUTE_FILE="$ROOT_DIR/scripts/precompute.mjs"
 
 DEFAULT_HOST="${HOST:-0.0.0.0}"
 DEFAULT_PORT="${PORT:-4180}"
@@ -259,12 +258,6 @@ run_rebuild_cycle() {
   echo "Clearing SQLite route cache ($CACHE_DB*) ..."
   rm -f "$CACHE_DB" "${CACHE_DB}-wal" "${CACHE_DB}-shm"
 
-  echo "Running precompute ($PRECOMPUTE_FILE) ..."
-  (
-    cd "$ROOT_DIR"
-    "$NODE_BIN" "$PRECOMPUTE_FILE"
-  )
-
   ARG_HOST="$next_host"
   ARG_PORT="$next_port"
   cmd_start
@@ -282,8 +275,6 @@ cmd_update() {
 
   local build_graph=0
   local force_fetch=0
-  local packs_arg=""
-  local version_arg="${SUPPLY_REF_VERSION:-latest}"
   local i=0
   while [[ $i -lt ${#REMAINING_ARGS[@]} ]]; do
     local arg="${REMAINING_ARGS[$i]}"
@@ -294,22 +285,6 @@ cmd_update() {
       --force)
         force_fetch=1
         ;;
-      --packs)
-        i=$((i + 1))
-        [[ $i -ge ${#REMAINING_ARGS[@]} ]] && { echo "Error: --packs requires a value" >&2; exit 1; }
-        packs_arg="${REMAINING_ARGS[$i]}"
-        ;;
-      --packs=*)
-        packs_arg="${arg#*=}"
-        ;;
-      --version)
-        i=$((i + 1))
-        [[ $i -ge ${#REMAINING_ARGS[@]} ]] && { echo "Error: --version requires a value" >&2; exit 1; }
-        version_arg="${REMAINING_ARGS[$i]}"
-        ;;
-      --version=*)
-        version_arg="${arg#*=}"
-        ;;
       *)
         echo "Error: unknown option for update: $arg" >&2
         usage >&2
@@ -319,31 +294,23 @@ cmd_update() {
     i=$((i + 1))
   done
 
-  local fetch_args=()
-  if [[ -n "$packs_arg" ]]; then
-    fetch_args+=(--packs "$packs_arg")
-  elif [[ -z "${SUPPLY_REF_PACKS:-}" && "$build_graph" -eq 0 ]]; then
-    fetch_args+=(--packs "core,topology")
-  fi
-  if [[ "$force_fetch" -eq 1 ]]; then
-    fetch_args+=(--force)
-  fi
-
-  echo "Syncing remote datasets ($FETCH_FILE) ..."
-  (
-    cd "$ROOT_DIR"
-    export NODE_USE_ENV_PROXY=1
-    if [[ -n "$version_arg" ]]; then
-      export SUPPLY_REF_VERSION="$version_arg"
-    fi
-    if [[ ${#fetch_args[@]} -gt 0 ]]; then
-      "$NODE_BIN" "$FETCH_FILE" "${fetch_args[@]}"
-    else
-      "$NODE_BIN" "$FETCH_FILE"
-    fi
-  )
-
   if [[ "$build_graph" -eq 1 ]]; then
+    local fetch_args=()
+    if [[ "$force_fetch" -eq 1 ]]; then
+      fetch_args+=(--force)
+    fi
+
+    echo "Syncing raw build datasets ($FETCH_FILE) ..."
+    (
+      cd "$ROOT_DIR"
+      export NODE_USE_ENV_PROXY=1
+      if [[ ${#fetch_args[@]} -gt 0 ]]; then
+        "$NODE_BIN" "$FETCH_FILE" "${fetch_args[@]}"
+      else
+        "$NODE_BIN" "$FETCH_FILE"
+      fi
+    )
+
     echo "Building graph ($BUILD_GRAPH_FILE) ..."
     (
       cd "$ROOT_DIR"
@@ -397,8 +364,8 @@ Commands:
   start           Start service in background (nohup + PID file)
   stop            Stop running service gracefully
   restart         Restart service (preserves previous host/port unless overridden)
-  rebuild         Stop service, clear SQLite cache, re-run precompute, and start
-  update          Sync remote datasets (and optionally build graph), then rebuild
+  rebuild         Stop service, clear SQLite cache, and start
+  update          Rebuild cache (with --build-graph, sync raw build datasets and rebuild graph first)
   status          Show process and /health status
   logs [N|-f]     Show last N log lines (default 50) or follow across rotation
 
@@ -407,10 +374,8 @@ Options (for start / restart / rebuild / update / status):
   -p, --port <port>   Listen port (default: 4180)
 
 Options (for update):
-  --packs <list>      Comma-separated reference packs (default: core,topology; or full packs with --build-graph)
-  --version <ver>     Reference release version to sync (default: latest; or SUPPLY_REF_VERSION)
-  --force             Force re-download even if local datasets match
-  --build-graph       Also run build-graph.mjs before stopping and rebuilding
+  --force             Force re-download raw build datasets when used with --build-graph
+  --build-graph       Sync raw build datasets and run build-graph.mjs before stopping and rebuilding
 
 Environment variables:
   HOST            Default bind address if --host is omitted (default: 0.0.0.0)
@@ -418,8 +383,6 @@ Environment variables:
   NODE_BIN        Path to node binary (default: auto-detected from PATH)
   SERVICE_LOG_MAX_BYTES  Rotate the active log at this size (default: 10485760)
   SERVICE_LOG_ARCHIVES   Rotated files to keep (default: 5)
-  SUPPLY_REF_VERSION     Default reference release version for update
-  SUPPLY_REF_PACKS       Default reference packs for update
 EOF
 }
 

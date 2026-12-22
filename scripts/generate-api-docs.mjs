@@ -9,7 +9,7 @@ import {
   API_GROUPS,
   API_STATUS_CODES,
   buildRequestSpec,
-} from '../public/api-docs-data.js';
+} from '../src/lib/api-docs-data.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const OUTPUT_PATH = join(ROOT_DIR, 'docs', 'API.md');
@@ -46,11 +46,11 @@ export function renderApiMarkdown() {
     route: { ...sampleState.route, avoid: [] },
   };
 
-  lines.push('<!-- AUTO-GENERATED from public/api-docs-data.js via `npm run docs:api`. Do not edit manually. -->');
+  lines.push('<!-- AUTO-GENERATED from src/lib/api-docs-data.mjs via `npm run docs:api`. Do not edit manually. -->');
   lines.push('');
   lines.push('# Multimodal Router HTTP API 文档', '', '评分公式、默认值和可调范围见[模型参数表](PARAMETERS.md)。');
   lines.push('');
-  lines.push('> 本文档与前端「API 说明」弹窗共用同一数据源 [`public/api-docs-data.js`](../public/api-docs-data.js)，修改接口定义后请运行 `npm run docs:api` 同步更新。');
+  lines.push('> 本文档由 [`src/lib/api-docs-data.mjs`](../src/lib/api-docs-data.mjs) 自动生成，修改接口定义后请运行 `npm run docs:api` 同步更新。');
   lines.push('> 默认服务地址：`http://127.0.0.1:4180`（后台服务默认监听 `0.0.0.0:4180`）。');
   lines.push('');
 

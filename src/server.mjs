@@ -1,24 +1,14 @@
 import { describeParams, MODEL_VERSION, normalizeParamOverrides } from './engine/params.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRouter, VALID_MODES } from './engine/router.mjs';
 import { createRouteCache } from './cache/route-cache.mjs';
-import { buildCohortPairsFromRef, loadSupplyRef, resolveCountriesGeoJsonPath } from './lib/supply-ref.mjs';
+import { resolveCountriesGeoJsonPath } from './lib/supply-ref.mjs';
 import { BASELINE_COMPILED_DIR, resolveGraphDir, RUNTIME_COMPILED_DIR } from './lib/compiled-data.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
-const PUBLIC_DIR = join(ROOT_DIR, 'public');
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.geojson': 'application/geo+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-};
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -89,34 +79,19 @@ function getGatewayTypes(graph) {
 export async function createRouterService({
   graphPath = join(BASELINE_COMPILED_DIR, 'graph.json'),
   manifestPath = join(BASELINE_COMPILED_DIR, 'manifest.json'),
-  precomputedPath = join(BASELINE_COMPILED_DIR, 'precomputed.json'),
-  fallbackPrecomputedPath = null,
-  cohortPath = null,
   dbPath = join(ROOT_DIR, 'var', 'route-cache.sqlite'),
   maxMemoryEntries = 2000,
   logRequests = false,
 } = {}) {
-  const [graph, loadedManifest, loadedSnapshot, cohort] = await Promise.all([
+  const [graph, loadedManifest] = await Promise.all([
     readFile(graphPath, 'utf8').then(JSON.parse),
     readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null),
-    readFile(precomputedPath, 'utf8').then(JSON.parse).catch(() => null),
-    cohortPath
-      ? readFile(cohortPath, 'utf8').then(JSON.parse).catch(() => ({ pairs: [], scenarios: [] }))
-      : loadSupplyRef(ROOT_DIR)
-          .then((ref) => ({ pairs: buildCohortPairsFromRef(ref.sites, ref.lanes, ref.anchors), scenarios: [] }))
-          .catch(() => ({ pairs: [], scenarios: [] })),
   ]);
 
   const manifest = loadedManifest?.graphVersion === graph.graphVersion ? loadedManifest : null;
-  let precomputed = loadedSnapshot?.graphVersion === graph.graphVersion ? loadedSnapshot : null;
-  if (!precomputed && fallbackPrecomputedPath) {
-    const fallback = await readFile(fallbackPrecomputedPath, 'utf8').then(JSON.parse).catch(() => null);
-    if (fallback?.graphVersion === graph.graphVersion) precomputed = fallback;
-  }
 
   const router = createRouter(graph);
   const gatewayTypes = getGatewayTypes(graph);
-  const chokepointIndex = precomputed?.chokepointIndex ?? {};
   const landDegreeById = new Map();
   for (const edge of graph.landEdges ?? []) {
     if (edge.from) landDegreeById.set(edge.from, (landDegreeById.get(edge.from) ?? 0) + 1);
@@ -227,9 +202,6 @@ export async function createRouterService({
           builtAt: manifest?.builtAt ?? null,
           airnetAsOf: graph.meta?.airline_routes?.dataAsOf ?? null,
           counts: manifest?.counts ?? null,
-          precomputed: precomputed
-            ? { laneCount: precomputed.laneCount, generatedAt: precomputed.generatedAt }
-            : null,
           cache: cache.stats(),
         });
         return;
@@ -277,8 +249,6 @@ export async function createRouterService({
             ]) {
               if (node[key] !== undefined) item[key] = node[key];
             }
-            const affectedLaneCount = chokepointIndex[node.id]?.affectedLaneCount;
-            if (affectedLaneCount !== undefined) item.affectedLaneCount = affectedLaneCount;
             return item;
           });
         sendJson(res, 200, { graphVersion: graph.graphVersion, nodes });
@@ -325,7 +295,6 @@ export async function createRouterService({
       }
 
       if (req.method === 'GET' && pathname === '/v1/chokepoints') {
-        const index = precomputed?.chokepointIndex ?? {};
         const items = router.chokepoints.map((cp) => ({
           id: cp.id,
           ...(cp.refId ? { refId: cp.refId } : {}),
@@ -336,9 +305,6 @@ export async function createRouterService({
           lat: cp.lat,
           major: Boolean(cp.major),
           region: cp.region ?? null,
-          affectedLaneCount: index[cp.id]?.affectedLaneCount ?? 0,
-          mustExposeLaneCount: index[cp.id]?.mustExposeLaneCount ?? 0,
-          totalPaths: index[cp.id]?.totalPaths ?? 0,
         }));
         sendJson(res, 200, { graphVersion: graph.graphVersion, chokepoints: items });
         return;
@@ -368,9 +334,11 @@ export async function createRouterService({
 
       if (req.method === 'POST' && pathname === '/v1/precompute') {
         const body = await readJsonBody(req);
-        const pairs = Array.isArray(body.pairs) && body.pairs.length
-          ? body.pairs
-          : cohort.pairs.map((p) => ({ from: p.origin_city, to: p.dest_city }));
+        if (!Array.isArray(body.pairs) || !body.pairs.length) {
+          sendJson(res, 400, { error: '"pairs" must be a non-empty array of { from, to } entries' });
+          return;
+        }
+        const pairs = body.pairs;
         const avoidScenarios = Array.isArray(body.avoidScenarios) && body.avoidScenarios.length
           ? body.avoidScenarios
           : [[]];
@@ -407,40 +375,35 @@ export async function createRouterService({
         return;
       }
 
-      if (req.method === 'GET' && pathname === '/v1/snapshots/risk-radar') {
-        if (!precomputed?.riskRadarSnapshot) {
-          sendJson(res, 404, { error: 'Precomputed snapshot not found. Run npm run precompute first.' });
-          return;
-        }
-        sendJson(res, 200, precomputed.riskRadarSnapshot);
+      // Service index & reference geo files
+      if (req.method === 'GET' && pathname === '/') {
+        sendJson(res, 200, {
+          service: 'multimodal-router',
+          graphVersion: graph.graphVersion,
+          modelVersion: MODEL_VERSION,
+          endpoints: [
+            '/health',
+            '/v1/nodes',
+            '/v1/chokepoints',
+            '/v1/routes',
+            '/v1/routes/compare',
+            '/v1/model/params',
+            '/v1/precompute',
+            '/v1/graph/nodes',
+            '/v1/graph/links',
+            '/countries.geojson',
+          ],
+          docs: 'docs/API.md',
+        });
         return;
       }
 
-      // Static UI & reference geo files
       if (req.method === 'GET' && pathname === '/countries.geojson') {
         const geoPath = resolveCountriesGeoJsonPath(ROOT_DIR);
         const content = await readFile(geoPath);
         res.writeHead(200, { 'content-type': 'application/geo+json; charset=utf-8' });
         res.end(content);
         return;
-      }
-
-      if (req.method === 'GET') {
-        const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-        const filePath = resolve(PUBLIC_DIR, relPath);
-        if (!filePath.startsWith(PUBLIC_DIR)) {
-          sendJson(res, 403, { error: 'Forbidden' });
-          return;
-        }
-        try {
-          const content = await readFile(filePath);
-          const mime = MIME_TYPES[extname(filePath)] ?? 'application/octet-stream';
-          res.writeHead(200, { 'content-type': mime });
-          res.end(content);
-          return;
-        } catch (err) {
-          if (err.code !== 'ENOENT') throw err;
-        }
       }
 
       sendJson(res, 404, { error: 'Not found' });
@@ -478,10 +441,6 @@ if (isMain) {
   const service = await createRouterService({
     graphPath: join(graphDir, 'graph.json'),
     manifestPath: join(graphDir, 'manifest.json'),
-    precomputedPath: join(RUNTIME_COMPILED_DIR, 'precomputed.json'),
-    fallbackPrecomputedPath: graphDir === BASELINE_COMPILED_DIR
-      ? join(BASELINE_COMPILED_DIR, 'precomputed.json')
-      : null,
     logRequests: true,
   });
   service.server.listen(port, host, () => {

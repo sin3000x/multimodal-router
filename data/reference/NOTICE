@@ -1,0 +1,42 @@
+# Third-Party Notices and Attribution
+
+This project incorporates or references the following third-party datasets and standards. Upstream snapshots, URLs, and SHA-256 digests are recorded in `sources/upstream-datasets.json`.
+
+## UNECE UN/LOCODE (2025-1)
+- **Copyright**: © United Nations Economic Commission for Europe (UNECE)
+- **Source**: https://unlocode.unece.org/ (Terms: https://unlocode.unece.org/terms)
+- **Terms & Attribution**: The UN/CEFACT site footer states "All UN/CEFACT standards are free to use under CC By 4.0 license", while the UN/LOCODE `/terms` body restricts Site Materials to personal, non-commercial use without resale or redistribution. This non-commercial project retains full UNECE attribution, documents filtering and field-level modifications in `data/catalog-rules.json` and `provenance`, and **does not redistribute** the raw `unlocode-2025-1.zip` archive (`publishRaw: false`).
+
+## Marine Regions (Flanders Marine Institute / VLIZ)
+- **Source**: https://www.marineregions.org/
+- **License**: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- **Usage**: Marine Regions Gazetteer IDs (`mrgid`) referenced in `data/anchors/maritime.json`.
+
+## VATSIM / vatspy-data-project (`fir_boundaries.geojson`)
+- **Source**: https://github.com/vatsimnetwork/vatspy-data-project
+- **License**: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+- **Usage**: Published unmodified in `geo-raw` as `raw/fir_boundaries.geojson`. Any adaptations or derivative works of `fir_boundaries.geojson` must be shared under CC-BY-SA-4.0.
+
+## OurAirports (`airports.csv`)
+- **Source**: https://ourairports.com/data/
+- **License**: Public Domain
+- **Usage**: Published in `geo-raw` and used to build `catalog-airports`.
+
+## Natural Earth & `datasets/geo-countries` (`ne_10m_roads.geojson`, `data/geo/countries.geojson`)
+- **Sources**: https://www.naturalearthdata.com/about/terms-of-use/ and https://github.com/datasets/geo-countries
+- **License**: Public Domain / ODC-PDDL-1.0
+- **Usage**: `ne_10m_roads.geojson` is published in `geo-raw`; `data/geo/countries.geojson` is published in `topology` and used for boundary validation.
+
+## WorldMonitor (`matching/keywords.json`)
+- **License**: AGPL-3.0 (https://www.gnu.org/licenses/agpl-3.0.en.html)
+- **Usage**: Optional keyword matching rules derived from WorldMonitor `geo-hubs` metadata. Excluded from `core` release packs starting in v1.3.0.
+
+## Local-Only Build Inputs (`publishRaw: false`)
+The following upstream files are used locally during build/validation via `scripts/fetch-upstream.mjs` and are **not** included in `geo-raw` or any GitHub Release asset:
+- `marnet_searoute.geojson` (`NOASSERTION`; ORNL / Eurostat / `searoute-py` Apache-2.0 code)
+- `ports.geojson` (`NOASSERTION`; UNECE-derived / `searoute-py` Apache-2.0 code)
+- `airline_routes.json` (`NOASSERTION`; `Jonty/airline-route-data`, used only to compute `routeCount` in `catalog-airports`)
+- `unlocode-2025-1.zip` (UNECE UN/LOCODE 2025-1)
+
+## Chinese Name Index (`data/i18n/zh-names.json`)
+- Curated Chinese name and alias index for UN/LOCODE and IATA codes compiled for non-commercial reference use.

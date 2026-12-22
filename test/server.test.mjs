@@ -135,7 +135,7 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     const cpRes = await fetch(`${baseUrl}/v1/chokepoints`);
     assert.equal(cpRes.status, 200);
     const cpData = await cpRes.json();
-    assert.ok(cpData.chokepoints.some((c) => c.id === 'CP_SUEZ' && c.refId === 'chokepoint:suez-canal' && c.affectedLaneCount > 0));
+    assert.ok(cpData.chokepoints.some((c) => c.id === 'CP_SUEZ' && c.refId === 'chokepoint:suez-canal'));
 
     // 4. POST /v1/routes miss -> alias, refId & legacy IDs share exact same cache entry!
     const r1 = await fetch(`${baseUrl}/v1/routes`, {
@@ -230,7 +230,14 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.equal(cmpRef.meta.cache.hit, true);
     assert.deepEqual(cmpRef.avoid, ['CP_SUEZ']);
 
-    // 6. POST /v1/precompute
+    // 6. POST /v1/precompute (requires explicit pairs)
+    const emptyPreRes = await fetch(`${baseUrl}/v1/precompute`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(emptyPreRes.status, 400);
+
     const preRes = await fetch(`${baseUrl}/v1/precompute`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -244,28 +251,12 @@ test('HTTP service endpoints, canonical caching across standard & legacy aliases
     assert.equal(pre.ok, true);
     assert.equal(pre.warmed, 2);
 
-    // 7. GET /v1/snapshots/risk-radar compatibility check
-    const snapRes = await fetch(`${baseUrl}/v1/snapshots/risk-radar`);
-    assert.equal(snapRes.status, 200);
-    const snap = await snapRes.json();
-    assert.ok(Array.isArray(snap.nodes) && snap.nodes.length >= 230);
-    assert.equal(snap.lanes.length, 97);
-    const nodeIds = new Set(snap.nodes.map((n) => n.id));
-    for (const lane of snap.lanes) {
-      for (const modeData of Object.values(lane.modes)) {
-        for (const p of modeData.paths) {
-          for (const id of p.nodes) {
-            assert.ok(nodeIds.has(id), `Lane ${lane.lane_id} references missing node ${id}`);
-          }
-        }
-      }
-    }
-
-    // 8. Static UI index.html & reference countries.geojson
-    const uiRes = await fetch(`${baseUrl}/`);
-    assert.equal(uiRes.status, 200);
-    const html = await uiRes.text();
-    assert.ok(html.includes('Multimodal Router'));
+    // 7. Service index JSON & reference countries.geojson
+    const indexRes = await fetch(`${baseUrl}/`);
+    assert.equal(indexRes.status, 200);
+    const indexData = await indexRes.json();
+    assert.equal(indexData.service, 'multimodal-router');
+    assert.equal(indexData.graphVersion, service.graphVersion);
 
     const geoRes = await fetch(`${baseUrl}/countries.geojson`);
     assert.equal(geoRes.status, 200);

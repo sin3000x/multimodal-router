@@ -1,10 +1,10 @@
-<!-- AUTO-GENERATED from public/api-docs-data.js via `npm run docs:api`. Do not edit manually. -->
+<!-- AUTO-GENERATED from src/lib/api-docs-data.mjs via `npm run docs:api`. Do not edit manually. -->
 
 # Multimodal Router HTTP API 文档
 
 评分公式、默认值和可调范围见[模型参数表](PARAMETERS.md)。
 
-> 本文档与前端「API 说明」弹窗共用同一数据源 [`public/api-docs-data.js`](../public/api-docs-data.js)，修改接口定义后请运行 `npm run docs:api` 同步更新。
+> 本文档由 [`src/lib/api-docs-data.mjs`](../src/lib/api-docs-data.mjs) 自动生成，修改接口定义后请运行 `npm run docs:api` 同步更新。
 > 默认服务地址：`http://127.0.0.1:4180`（后台服务默认监听 `0.0.0.0:4180`）。
 
 ## 接口总览
@@ -16,11 +16,10 @@
 | 核心计算 | `GET` | `/v1/model/params` | 模型参数 | 查询可调估算参数与计算公式（运输方式、跨境清关与联运换装）。示例仅展示部分字段。 |
 | 核心计算 | `POST` | `/v1/precompute` | 批量预热 | 批量计算指定 OD 对与避让场景组合并写入双层缓存（内存 LRU + SQLite）。 |
 | 词表与图谱 | `GET` | `/v1/nodes` | 节点搜索 | 按中英文名称、UN/LOCODE、IATA 三字码、别名或港群前缀检索可路由节点。 |
-| 词表与图谱 | `GET` | `/v1/chokepoints` | 咽喉与空域 | 获取全部规范海运咽喉与受控空域列表，以及预计算队列中的受影响线路统计。 |
+| 词表与图谱 | `GET` | `/v1/chokepoints` | 咽喉与空域 | 获取全部规范海运咽喉与受控空域列表。 |
 | 词表与图谱 | `GET` | `/v1/graph/nodes` | 全量图谱节点 | 一次性返回图谱内所有带有效坐标的非国家节点及其枢纽/接入元数据，供节点图谱视图与本地词表检索使用。 |
 | 词表与图谱 | `GET` | `/v1/graph/links` | 多式联运路网连线 | 返回图谱中的 MARNET 海运航段、陆铁走廊、全球公路网、航空航线及全球 ICAO FIR 空域边界数据，支持按 layers 参数按需拉取。 |
-| 快照与运维 | `GET` | `/v1/snapshots/risk-radar` | Risk Radar 快照 | 导出与 supply-chain-risk-radar/network.mjs 兼容的静态风险雷达网络快照。 |
-| 快照与运维 | `GET` | `/health` | 健康检查 | 返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计、预计算快照信息与缓存命中率。 |
+| 快照与运维 | `GET` | `/health` | 健康检查 | 返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计与缓存命中率。 |
 
 ## 接入规范与通用约定
 
@@ -33,7 +32,7 @@
 
 ### 2. 节点编码规范与解析优先级
 
-- **标准编码**：城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容 `supply-network-reference` 的 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。
+- **标准编码**：城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容标准锚点 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。
 - **解析顺序**：精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。
 - **等价归一化**：不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。
 
@@ -61,7 +60,7 @@
 | `204 No Content` | CORS 预检通过 | OPTIONS 预检请求响应，允许跨域调用。 |
 | `400 Bad Request` | 参数无效或 JSON 解析失败 | 例如缺少 from / to、未知节点 ID、未知运输方式 modes 或请求体非合法 JSON。 |
 | `403 Forbidden` | 静态路径越权 | 静态资源请求路径超出 public 目录范围。 |
-| `404 Not Found` | 接口或快照不存在 | 未知路由，或当前图谱没有可用的 /v1/snapshots/risk-radar 快照。 |
+| `404 Not Found` | 接口不存在 | 未知路由。 |
 | `413 Payload Too Large` | 请求体过大 | POST JSON 请求体超过 256 KB 上限。 |
 | `500 Internal Error` | 服务端异常 | 未捕获的内部计算或读写错误。 |
 
@@ -410,13 +409,13 @@ curl 'http://127.0.0.1:4180/v1/model/params'
 
 批量计算指定 OD 对与避让场景组合并写入双层缓存（内存 LRU + SQLite）。
 
-> **说明**：pairs 省略或为空数组时会触发全部 87 条预置 OD 队列预热；在线试调建议仅传入单组 pairs 以免耗时过长。
+> **说明**：pairs 为必填非空数组；在线试调建议仅传入单组 pairs 以免耗时过长。
 
 **请求参数**
 
 | 参数名 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `pairs` | `Array<{from, to, via?, modes?, avoid?}>` | 可选 | `预置 87 条 OD` | 起终点对数组。每项可指定有序中转点 via，并单独覆盖全局的 modes 与 avoid。 |
+| `pairs` | `Array<{from, to, via?, modes?, avoid?}>` | 必填 | `-` | 起终点对数组。每项可指定有序中转点 via，并单独覆盖全局的 modes 与 avoid。 |
 | `avoidScenarios` | `string[][]` | 可选 | `[[]]` | 避让场景列表，每项为一组途经节点、咽喉或空域 ID，将与 pairs 做笛卡尔积预热。 |
 | `modes` | `string[]` | 可选 | `["sea","air","rail","road"]` | 默认启用的运输方式数组（当单条 pair 未指定 modes 时生效）。 |
 | `maxRoutes` | `number` | 可选 | `8` | 每组场景计算的路径上限，范围 1–24。 |
@@ -560,7 +559,7 @@ curl 'http://127.0.0.1:4180/v1/nodes?q=%E6%B7%B1%E5%9C%B3&endpoint=1&limit=10'
 
 #### `GET /v1/chokepoints` · 咽喉与空域
 
-获取全部规范海运咽喉与受控空域列表，以及预计算队列中的受影响线路统计。
+获取全部规范海运咽喉与受控空域列表。
 
 **请求参数**
 
@@ -577,7 +576,7 @@ curl 'http://127.0.0.1:4180/v1/chokepoints'
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `graphVersion` | `string` | 当前图谱版本。 |
-| `chokepoints[]` | `object[]` | 咽喉/空域列表，含 id、type、name_zh、name_en、lon、lat、major、region、affectedLaneCount、mustExposeLaneCount、totalPaths。 |
+| `chokepoints[]` | `object[]` | 咽喉/空域列表，含 id、type、name_zh、name_en、lon、lat、major、region。 |
 
 **返回示例**
 
@@ -593,10 +592,7 @@ curl 'http://127.0.0.1:4180/v1/chokepoints'
       "lon": 32.34,
       "lat": 30.58,
       "major": true,
-      "region": "Red Sea / Egypt",
-      "affectedLaneCount": 28,
-      "mustExposeLaneCount": 19,
-      "totalPaths": 32
+      "region": "Red Sea / Egypt"
     }
   ]
 }
@@ -621,7 +617,7 @@ curl 'http://127.0.0.1:4180/v1/graph/nodes'
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `graphVersion` | `string` | 当前图谱版本。 |
-| `nodes[]` | `object[]` | 节点数组，含 id、code、codeStandard、type、functions[]、name_zh、name_en、country、region、lon、lat、aliases[]、featured、portTier、airportSize、routeCount、isHub、major、hasMarnet、hasRoadnet、landDegree、affectedLaneCount、firs、polygons、boxes 等字段。 |
+| `nodes[]` | `object[]` | 节点数组，含 id、code、codeStandard、type、functions[]、name_zh、name_en、country、region、lon、lat、aliases[]、featured、portTier、airportSize、routeCount、isHub、major、hasMarnet、hasRoadnet、landDegree、firs、polygons、boxes 等字段。 |
 | `nodes[].gatewayType` | `string` | 可选的图谱口岸类型。water 为精选或主要海运港及跨境渡轮港，air 为图谱中有跨国家或地区航线的机场，land 为已有的公路和铁路口岸节点。该字段用于图谱识别，覆盖范围以现有数据为准。 |
 
 **返回示例**
@@ -739,59 +735,9 @@ curl 'http://127.0.0.1:4180/v1/graph/links'
 
 ### 快照与运维
 
-#### `GET /v1/snapshots/risk-radar` · Risk Radar 快照
-
-导出与 supply-chain-risk-radar/network.mjs 兼容的静态风险雷达网络快照。
-
-> **说明**：服务返回与当前图谱匹配的预计算快照。快照缺失时返回 404，可执行 npm run precompute 生成 var/compiled/precomputed.json，再重启服务。
-
-**请求参数**
-
-无需请求参数。
-
-**请求示例**
-
-```bash
-curl 'http://127.0.0.1:4180/v1/snapshots/risk-radar'
-```
-
-**响应字段**
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `nodes[]` | `object[]` | 风险雷达兼容节点清单。 |
-| `lanes[]` | `object[]` | 87 条重点线路 OD 的多方式备选路径及经由咽喉信息。 |
-| `meta` | `object` | 快照生成时间、图谱版本与统计元数据。 |
-
-**返回示例**
-
-```json
-{
-  "nodes": [
-    {
-      "id": "CNSNZ",
-      "name_zh": "深圳",
-      "type": "city"
-    }
-  ],
-  "lanes": [
-    {
-      "lane_id": "CNSNZ-NLAMS",
-      "origin": "CNSNZ",
-      "destination": "NLAMS",
-      "modes": {}
-    }
-  ],
-  "meta": {
-    "graphVersion": "9f3c...",
-    "laneCount": 87
-  }
-}
-```
-
 #### `GET /health` · 健康检查
 
-返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计、预计算快照信息与缓存命中率。
+返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计与缓存命中率。
 
 **请求参数**
 
@@ -813,7 +759,6 @@ curl 'http://127.0.0.1:4180/health'
 | `builtAt` | `string \| null` | 图谱最近编译时间（ISO 8601）。 |
 | `airnetAsOf` | `string \| null` | 定期航线快照所固定的上游提交 UTC 日期（YYYY-MM-DD）。 |
 | `counts` | `object \| null` | 节点、海运边、全球干线公路边（roadnetEdges）、航线边（airnetEdges）、陆铁走廊边（landEdges）等图谱规模统计。 |
-| `precomputed` | `object \| null` | 预计算快照概览（laneCount、generatedAt）。 |
 | `cache` | `object` | L1 内存与 L2 SQLite 缓存条目数及命中计数。 |
 
 **返回示例**
@@ -833,10 +778,6 @@ curl 'http://127.0.0.1:4180/health'
     "roadnetEdges": 27368,
     "airnetEdges": 28323,
     "landEdges": 83
-  },
-  "precomputed": {
-    "laneCount": 87,
-    "generatedAt": "2026-11-25T06:45:55.029Z"
   },
   "cache": {
     "memorySize": 0,

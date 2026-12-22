@@ -194,13 +194,13 @@ export const API_ENDPOINTS = [
     path: '/v1/precompute',
     title: '批量预热',
     summary: '批量计算指定 OD 对与避让场景组合并写入双层缓存（内存 LRU + SQLite）。',
-    note: 'pairs 省略或为空数组时会触发全部 87 条预置 OD 队列预热；在线试调建议仅传入单组 pairs 以免耗时过长。',
+    note: 'pairs 为必填非空数组；在线试调建议仅传入单组 pairs 以免耗时过长。',
     params: [
       {
         name: 'pairs',
         type: 'Array<{from, to, via?, modes?, avoid?}>',
-        required: false,
-        defaultValue: '预置 87 条 OD',
+        required: true,
+        defaultValue: '-',
         desc: '起终点对数组。每项可指定有序中转点 via，并单独覆盖全局的 modes 与 avoid。',
       },
       {
@@ -293,11 +293,11 @@ export const API_ENDPOINTS = [
     methods: ['GET'],
     path: '/v1/chokepoints',
     title: '咽喉与空域',
-    summary: '获取全部规范海运咽喉与受控空域列表，以及预计算队列中的受影响线路统计。',
+    summary: '获取全部规范海运咽喉与受控空域列表。',
     params: [],
     responseFields: [
       { name: 'graphVersion', type: 'string', desc: '当前图谱版本。' },
-      { name: 'chokepoints[]', type: 'object[]', desc: '咽喉/空域列表，含 id、type、name_zh、name_en、lon、lat、major、region、affectedLaneCount、mustExposeLaneCount、totalPaths。' },
+      { name: 'chokepoints[]', type: 'object[]', desc: '咽喉/空域列表，含 id、type、name_zh、name_en、lon、lat、major、region。' },
     ],
     responseSample: {
       graphVersion: '9f3c...',
@@ -311,9 +311,6 @@ export const API_ENDPOINTS = [
           lat: 30.58,
           major: true,
           region: 'Red Sea / Egypt',
-          affectedLaneCount: 28,
-          mustExposeLaneCount: 19,
-          totalPaths: 32,
         },
       ],
     },
@@ -329,7 +326,7 @@ export const API_ENDPOINTS = [
     params: [],
     responseFields: [
       { name: 'graphVersion', type: 'string', desc: '当前图谱版本。' },
-      { name: 'nodes[]', type: 'object[]', desc: '节点数组，含 id、code、codeStandard、type、functions[]、name_zh、name_en、country、region、lon、lat、aliases[]、featured、portTier、airportSize、routeCount、isHub、major、hasMarnet、hasRoadnet、landDegree、affectedLaneCount、firs、polygons、boxes 等字段。' },
+      { name: 'nodes[]', type: 'object[]', desc: '节点数组，含 id、code、codeStandard、type、functions[]、name_zh、name_en、country、region、lon、lat、aliases[]、featured、portTier、airportSize、routeCount、isHub、major、hasMarnet、hasRoadnet、landDegree、firs、polygons、boxes 等字段。' },
       { name: 'nodes[].gatewayType', type: 'string', desc: '可选的图谱口岸类型。water 为精选或主要海运港及跨境渡轮港，air 为图谱中有跨国家或地区航线的机场，land 为已有的公路和铁路口岸节点。该字段用于图谱识别，覆盖范围以现有数据为准。' },
     ],
     responseSample: {
@@ -387,34 +384,13 @@ export const API_ENDPOINTS = [
     },
   },
   {
-    id: 'riskRadar',
-    group: 'ops',
-    method: 'GET',
-    methods: ['GET'],
-    path: '/v1/snapshots/risk-radar',
-    title: 'Risk Radar 快照',
-    summary: '导出与 supply-chain-risk-radar/network.mjs 兼容的静态风险雷达网络快照。',
-    note: '服务返回与当前图谱匹配的预计算快照。快照缺失时返回 404，可执行 npm run precompute 生成 var/compiled/precomputed.json，再重启服务。',
-    params: [],
-    responseFields: [
-      { name: 'nodes[]', type: 'object[]', desc: '风险雷达兼容节点清单。' },
-      { name: 'lanes[]', type: 'object[]', desc: '87 条重点线路 OD 的多方式备选路径及经由咽喉信息。' },
-      { name: 'meta', type: 'object', desc: '快照生成时间、图谱版本与统计元数据。' },
-    ],
-    responseSample: {
-      nodes: [{ id: 'CNSNZ', name_zh: '深圳', type: 'city' }],
-      lanes: [{ lane_id: 'CNSNZ-NLAMS', origin: 'CNSNZ', destination: 'NLAMS', modes: {} }],
-      meta: { graphVersion: '9f3c...', laneCount: 87 },
-    },
-  },
-  {
     id: 'health',
     group: 'ops',
     method: 'GET',
     methods: ['GET'],
     path: '/health',
     title: '健康检查',
-    summary: '返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计、预计算快照信息与缓存命中率。',
+    summary: '返回服务存活状态、当前图谱版本、定期航线快照日期、构建节点边统计与缓存命中率。',
     params: [],
     responseFields: [
       { name: 'ok', type: 'boolean', desc: '服务是否正常就绪。' },
@@ -423,7 +399,6 @@ export const API_ENDPOINTS = [
       { name: 'builtAt', type: 'string | null', desc: '图谱最近编译时间（ISO 8601）。' },
       { name: 'airnetAsOf', type: 'string | null', desc: '定期航线快照所固定的上游提交 UTC 日期（YYYY-MM-DD）。' },
       { name: 'counts', type: 'object | null', desc: '节点、海运边、全球干线公路边（roadnetEdges）、航线边（airnetEdges）、陆铁走廊边（landEdges）等图谱规模统计。' },
-      { name: 'precomputed', type: 'object | null', desc: '预计算快照概览（laneCount、generatedAt）。' },
       { name: 'cache', type: 'object', desc: 'L1 内存与 L2 SQLite 缓存条目数及命中计数。' },
     ],
     responseSample: {
@@ -441,7 +416,6 @@ export const API_ENDPOINTS = [
         airnetEdges: 28323,
         landEdges: 83,
       },
-      precomputed: { laneCount: 87, generatedAt: '2026-11-25T06:45:55.029Z' },
       cache: { memorySize: 0, sqliteEntries: 1218, memoryHits: 0, sqliteHits: 0, misses: 0 },
     },
   },
@@ -464,7 +438,7 @@ export const API_CONVENTIONS = [
     id: 'node-resolution',
     title: '节点编码规范与解析优先级',
     items: [
-      { label: '标准编码', text: '城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容 `supply-network-reference` 的 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。' },
+      { label: '标准编码', text: '城市与港口复用 5 位 `UN/LOCODE`（如 `CNSNZ`、`NLRTM`），机场复用 3 位 `IATA`（如 `PVG`、`AMS`），咽喉/空域使用语义编码（如 `CP_SUEZ`、`AS_RUSSIA`）；同时兼容标准锚点 `<kind>:<code>` 格式（如 `city:CNSNZ`、`chokepoint:strait-of-hormuz`）。' },
       { label: '解析顺序', text: '精确 `id`（优先精选节点）→ 参考仓 `refId`（如 `city:CNSNZ`）→ 历史旧 ID（`legacyIds`，如 `CNSZX` / `CITY_SZ` → `CNSNZ`）→ 经纬度字符串（`"114.05,22.54"`）或对象（`{"lon":114.05,"lat":22.54}`）→ `code` → 中英文别名。' },
       { label: '等价归一化', text: '不同别名（如 `"深圳"`、`"city:CNSNZ"`、`"CNSZX"`、`"CITY_SZ"`、`"CNSNZ"`）以及 `avoid` 中的参考仓 ID（如 `"chokepoint:strait-of-hormuz"`）在服务端会被规范化为同一标准 ID 并共享同一缓存键。' },
     ],
@@ -496,7 +470,7 @@ export const API_STATUS_CODES = [
   { code: '204 No Content', meaning: 'CORS 预检通过', detail: 'OPTIONS 预检请求响应，允许跨域调用。' },
   { code: '400 Bad Request', meaning: '参数无效或 JSON 解析失败', detail: '例如缺少 from / to、未知节点 ID、未知运输方式 modes 或请求体非合法 JSON。' },
   { code: '403 Forbidden', meaning: '静态路径越权', detail: '静态资源请求路径超出 public 目录范围。' },
-  { code: '404 Not Found', meaning: '接口或快照不存在', detail: '未知路由，或当前图谱没有可用的 /v1/snapshots/risk-radar 快照。' },
+  { code: '404 Not Found', meaning: '接口不存在', detail: '未知路由。' },
   { code: '413 Payload Too Large', meaning: '请求体过大', detail: 'POST JSON 请求体超过 256 KB 上限。' },
   { code: '500 Internal Error', meaning: '服务端异常', detail: '未捕获的内部计算或读写错误。' },
 ];

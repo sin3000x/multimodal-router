@@ -18,7 +18,7 @@ const ROAD_CIRCUITY = SEARCH_PARAMS.seaSearch.roadCircuity;
 function buildEligibleHubs(graph) {
   const transfers = graph.seaAirTransfers;
   if (!transfers) {
-    throw new Error('Graph is missing seaAirTransfers. Rebuild it with supply-network-reference v1.2.0+ using npm run build:graph.');
+    throw new Error('Graph is missing seaAirTransfers. Rebuild it using npm run build:graph.');
   }
   const nodeById = new Map((graph.nodes ?? []).map((n) => [n.id, n]));
   const activeAirports = new Set();

@@ -1,0 +1,121 @@
+{
+  "marnetPassage": {
+    "chokepoint:bab-el-mandeb": "babalmandab",
+    "chokepoint:suez-canal": "suez",
+    "chokepoint:strait-of-hormuz": "ormuz",
+    "chokepoint:strait-of-malacca": "malacca",
+    "chokepoint:sunda-strait": "sunda",
+    "chokepoint:cape-of-good-hope": "south_africa",
+    "chokepoint:strait-of-gibraltar": "gibraltar",
+    "chokepoint:panama-canal": "panama",
+    "chokepoint:bosporus": "bosporus",
+    "chokepoint:dardanelles": "dardanelles",
+    "chokepoint:bering-strait": "bering",
+    "chokepoint:northwest-passage": "northwest",
+    "chokepoint:strait-of-magellan": "chili"
+  },
+  "coupledPassages": {
+    "chokepoint:suez-canal": [
+      "chokepoint:suez-canal",
+      "chokepoint:bab-el-mandeb"
+    ],
+    "chokepoint:bab-el-mandeb": [
+      "chokepoint:bab-el-mandeb",
+      "chokepoint:suez-canal"
+    ]
+  },
+  "airspaces": {
+    "airspace:russia": {
+      "detourFactor": 1.15,
+      "firs": [
+        "UEEE",
+        "UHHH",
+        "UHMM",
+        "UIII",
+        "ULLL",
+        "UMKK",
+        "UNKL",
+        "UNNT",
+        "URRV",
+        "USSV",
+        "USTV",
+        "UUWV",
+        "UWWW"
+      ],
+      "boxes": [
+        {
+          "minLon": 28.0,
+          "maxLon": 179.9,
+          "minLat": 50.5,
+          "maxLat": 78.0
+        }
+      ]
+    },
+    "airspace:middle-east": {
+      "detourFactor": 1.10,
+      "firs": [
+        "OIIX",
+        "ORBB",
+        "OSTT",
+        "OLBB",
+        "LLLL",
+        "OYSC"
+      ],
+      "boxes": [
+        {
+          "minLon": 34.5,
+          "maxLon": 61.5,
+          "minLat": 29.5,
+          "maxLat": 37.5
+        },
+        {
+          "minLon": 42.5,
+          "maxLon": 53.0,
+          "minLat": 12.5,
+          "maxLat": 18.5
+        }
+      ]
+    },
+    "airspace:gulf-and-saudi": {
+      "detourFactor": 1.08,
+      "firs": [
+        "OEJD",
+        "OMAE",
+        "OOMM",
+        "OTDF",
+        "OBBB",
+        "OKAC",
+        "OJAC"
+      ],
+      "boxes": [
+        {
+          "minLon": 34.5,
+          "maxLon": 60.0,
+          "minLat": 16.0,
+          "maxLat": 32.5
+        }
+      ]
+    },
+    "airspace:ukraine": {
+      "detourFactor": 1.05,
+      "firs": [
+        "UKBV",
+        "UKDV",
+        "UKFV",
+        "UKLV",
+        "UKOV"
+      ],
+      "boxes": [
+        {
+          "minLon": 23.0,
+          "maxLon": 40.0,
+          "minLat": 45.2,
+          "maxLat": 52.0
+        }
+      ]
+    }
+  },
+  "defaultClosedAirspaces": [
+    "airspace:ukraine"
+  ]
+}

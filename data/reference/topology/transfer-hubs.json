@@ -1,0 +1,945 @@
+{
+  "basis": "reference",
+  "notes": "Port tiers and ordered sea-air candidates transcribed from multimodal-router at e97b412e2370576a0ba646bb143a0eb476776e9e. Contingency roles describe geography and candidate ports without asserting available services or land connections.",
+  "ports": [
+    {
+      "port": "port:CNYTN",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNSHK",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNNSA",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNYAN",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNZOS",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNXIP",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:HKHKG",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:SGSIN",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:MYPKG",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:MYTPP",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:JPYOK",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:THLCH",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:IDTPP",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:PHMNL",
+      "region": "southeast-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:AEJEA",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:SAJED",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:SADMM",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:EGPSD",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:DJJIB",
+      "region": "africa",
+      "roles": [
+        "sea-hub",
+        "gulf-of-aden"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:MATNG",
+      "region": "africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:ZADUR",
+      "region": "southern-africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:NLRTM",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:DEHAM",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:BEANR",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:GBFXT",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:GBLGP",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:ESALG",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:ESVLC",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:ESBCN",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:GRPIR",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:ITGOA",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:PLGDN",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:MXZLO",
+      "region": "north-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:MXLZC",
+      "region": "north-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:COCTG",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CLSAI",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:PECLL",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:BRSSZ",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 1
+    },
+    {
+      "port": "port:CNCWN",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:CNMWN",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:CNDCB",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:CNTGU",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:CNHUA",
+      "region": "east-asia",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:AEKHL",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:AEKLF",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:AEFJR",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:AEMKH",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:OMSOH",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:OMSLL",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:OMDQM",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:OMSTQ",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "outside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:QAHMD",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:KWSAA",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:KWSWK",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:BHBAH",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:SAKAC",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:SAYNB",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:SAJUB",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "inside-hormuz"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:JOAQJ",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:EGSUE",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:EGSUZ",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:EGSOK",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:EGALY",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:EGDAM",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ILHFA",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ILASH",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:LBBEY",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:SDPZU",
+      "region": "africa",
+      "roles": [
+        "sea-hub",
+        "red-sea"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:KEMBA",
+      "region": "africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:TZDAR",
+      "region": "africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ZACPT",
+      "region": "southern-africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ZAZBA",
+      "region": "southern-africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ZAPLZ",
+      "region": "southern-africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:NAWVB",
+      "region": "southern-africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:MACAS",
+      "region": "africa",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:GBSOU",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:SIKOP",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:ITGIT",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:TRIST",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:TRAMR",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:TRMER",
+      "region": "middle-east",
+      "roles": [
+        "sea-hub",
+        "med-landbridge"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:RUVYP",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:RULED",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:RUNVS",
+      "region": "europe",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:MXVER",
+      "region": "north-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:COBUN",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:CLVAP",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:PECHY",
+      "region": "south-america",
+      "roles": [
+        "sea-hub"
+      ],
+      "portTier": 2
+    },
+    {
+      "port": "port:TRISK",
+      "region": "middle-east",
+      "roles": [
+        "med-landbridge"
+      ]
+    },
+    {
+      "port": "port:AEPRA",
+      "region": "middle-east",
+      "roles": [
+        "inside-hormuz"
+      ]
+    },
+    {
+      "port": "port:ERMSW",
+      "region": "africa",
+      "roles": [
+        "red-sea"
+      ]
+    },
+    {
+      "port": "port:YESAL",
+      "region": "middle-east",
+      "roles": [
+        "red-sea"
+      ]
+    },
+    {
+      "port": "port:YEADE",
+      "region": "middle-east",
+      "roles": [
+        "gulf-of-aden"
+      ]
+    }
+  ],
+  "seaAirRoutingMaxKm": 60,
+  "seaAirHubs": [
+    {
+      "airport": "airport:DXB",
+      "ports": [
+        "port:AEJEA",
+        "port:AEPRA"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:SIN",
+      "ports": [
+        "port:SGSIN"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:HKG",
+      "ports": [
+        "port:HKHKG"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:LAX",
+      "ports": [
+        "port:USLAX",
+        "port:USLGB"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:DOH",
+      "ports": [
+        "port:QAHMD"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:AMS",
+      "ports": [
+        "port:NLRTM"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:IST",
+      "ports": [
+        "port:TRAMR"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:JFK",
+      "ports": [
+        "port:USNYC"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:PVG",
+      "ports": [
+        "port:CNSHA",
+        "port:CNYAN"
+      ],
+      "maxDistanceKm": 65,
+      "notes": "Yangshan is about 63 km from PVG by great-circle distance and is retained in its original preference order. The 60 km routing cutoff still applies."
+    },
+    {
+      "airport": "airport:ICN",
+      "ports": [
+        "port:KRINC"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:YVR",
+      "ports": [
+        "port:CAVAN"
+      ],
+      "maxDistanceKm": 60
+    },
+    {
+      "airport": "airport:MIA",
+      "ports": [
+        "port:USMIA"
+      ],
+      "maxDistanceKm": 60
+    }
+  ],
+  "chokepoints": {
+    "chokepoint:strait-of-hormuz": {
+      "insideBasin": "Persian Gulf",
+      "outsideBasin": "Gulf of Oman and Arabian Sea",
+      "insidePorts": [
+        "port:AEJEA",
+        "port:AEPRA",
+        "port:QAHMD",
+        "port:KWSAA",
+        "port:SADMM",
+        "port:BHBAH",
+        "port:AEKHL",
+        "port:AEMKH",
+        "port:KWSWK",
+        "port:SAJUB"
+      ],
+      "outsidePorts": [
+        "port:AEKLF",
+        "port:AEFJR",
+        "port:OMSOH",
+        "port:OMSLL",
+        "port:OMDQM",
+        "port:OMSTQ"
+      ],
+      "basis": "reference",
+      "notes": "Inside denotes Gulf-facing ports whose access from the Arabian Sea crosses Hormuz. Outside includes direct Gulf of Oman and Arabian Sea approaches. Basin geography source: https://www.eia.gov/international/content/analysis/special_topics/world_oil_transit_chokepoints/wotc.pdf#page=13"
+    },
+    "chokepoint:bab-el-mandeb": {
+      "insideBasin": "Red Sea and its northern gulfs",
+      "outsideBasin": "Gulf of Aden",
+      "insidePorts": [
+        "port:SAJED",
+        "port:SAKAC",
+        "port:SAYNB",
+        "port:JOAQJ",
+        "port:EGSUE",
+        "port:EGSUZ",
+        "port:EGSOK",
+        "port:SDPZU",
+        "port:ERMSW",
+        "port:YESAL"
+      ],
+      "outsidePorts": [
+        "port:DJJIB",
+        "port:YEADE"
+      ],
+      "basis": "reference",
+      "notes": "Inside denotes the Red Sea approach, including the gulfs of Suez and Aqaba. Outside denotes the Gulf of Aden approach via Djibouti and Aden. Basin geography source: https://www.eia.gov/international/content/analysis/special_topics/world_oil_transit_chokepoints/wotc.pdf#page=13"
+    },
+    "chokepoint:suez-canal": {
+      "insideBasin": "Red Sea and its northern gulfs",
+      "outsideBasin": "Mediterranean Sea",
+      "insidePorts": [
+        "port:SAJED",
+        "port:SAKAC",
+        "port:SAYNB",
+        "port:JOAQJ",
+        "port:EGSUE",
+        "port:EGSUZ",
+        "port:EGSOK",
+        "port:SDPZU",
+        "port:ERMSW",
+        "port:YESAL"
+      ],
+      "outsidePorts": [
+        "port:EGPSD",
+        "port:EGALY",
+        "port:EGDAM",
+        "port:ILHFA",
+        "port:ILASH",
+        "port:LBBEY",
+        "port:TRMER",
+        "port:TRISK"
+      ],
+      "basis": "reference",
+      "notes": "For this contingency dataset, inside means the Red Sea approach and outside means the Mediterranean approach. The Suez port is on the southern entrance and Port Said is on the northern entrance, per the Egyptian Maritime Transport and Logistics Sector (https://www.mts.gov.eg/en/port/498/ and https://www.mts.gov.eg/en/port/ميناء-بورسعيد/). Basin geography source: https://www.eia.gov/international/content/analysis/special_topics/world_oil_transit_chokepoints/wotc.pdf#page=13"
+    }
+  }
+}

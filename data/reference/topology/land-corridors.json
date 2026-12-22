@@ -1,0 +1,1241 @@
+{
+  "nodes": [
+    {
+      "id": "RAIL_SOUTHCHINA",
+      "type": "rail_origin",
+      "codeStandard": "custom",
+      "name_zh": "华南铁路枢纽",
+      "name_en": "South China Rail Hub",
+      "country": "CN",
+      "lon": 113.26,
+      "lat": 23.13,
+      "refId": "rail-terminal:CNGGZ"
+    },
+    {
+      "id": "CNALA",
+      "refId": "border-crossing:CNAKL",
+      "type": "rail_border",
+      "code": "CNALA",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RB_ALASHANKOU"
+      ],
+      "name_zh": "阿拉山口",
+      "name_en": "Alashankou",
+      "country": "CN",
+      "lon": 82.57,
+      "lat": 45.17,
+      "aliases": [
+        "阿拉山口口岸",
+        "多斯特克"
+      ]
+    },
+    {
+      "id": "RB_KHORGOS",
+      "refId": "border-crossing:CNHRS",
+      "type": "rail_border",
+      "codeStandard": "custom",
+      "name_zh": "霍尔果斯",
+      "name_en": "Khorgos",
+      "country": "CN",
+      "lon": 80.42,
+      "lat": 44.21,
+      "aliases": [
+        "霍尔果斯口岸",
+        "Altynkol"
+      ]
+    },
+    {
+      "id": "CNMZH",
+      "refId": "border-crossing:CNMLX",
+      "type": "rail_border",
+      "code": "CNMZH",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RB_MANZHOULI"
+      ],
+      "name_zh": "满洲里",
+      "name_en": "Manzhouli",
+      "country": "CN",
+      "lon": 117.45,
+      "lat": 49.59,
+      "aliases": [
+        "满洲里口岸",
+        "Manzhouli"
+      ]
+    },
+    {
+      "id": "RUZAB",
+      "refId": "border-crossing:RUZBK",
+      "type": "rail_border",
+      "code": "RUZAB",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RB_ZABAYKALSK"
+      ],
+      "name_zh": "后贝加尔斯克",
+      "name_en": "Zabaykalsk",
+      "country": "RU",
+      "lon": 117.33,
+      "lat": 49.65,
+      "aliases": [
+        "Zabaykalsk"
+      ]
+    },
+    {
+      "id": "RAIL_ASTANA",
+      "type": "hub",
+      "codeStandard": "custom",
+      "name_zh": "阿斯塔纳",
+      "name_en": "Astana",
+      "country": "KZ",
+      "lon": 71.43,
+      "lat": 51.16
+    },
+    {
+      "id": "KZAAU",
+      "type": "ferry_port",
+      "code": "KZAAU",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RAIL_AKTAU"
+      ],
+      "name_zh": "阿克套港",
+      "name_en": "Aktau",
+      "country": "KZ",
+      "lon": 51.15,
+      "lat": 43.6,
+      "aliases": [
+        "Aktau"
+      ]
+    },
+    {
+      "id": "SEA_CASPIAN",
+      "type": "sea_area",
+      "codeStandard": "custom",
+      "name_zh": "里海",
+      "name_en": "Caspian Sea",
+      "country": "AZ",
+      "lon": 50.8,
+      "lat": 41.5,
+      "aliases": [
+        "Transcaspian"
+      ],
+      "refId": "sea:caspian-sea"
+    },
+    {
+      "id": "AZBAK",
+      "refId": "city:AZBAK",
+      "type": "ferry_port",
+      "code": "AZBAK",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RAIL_BAKU"
+      ],
+      "name_zh": "巴库港",
+      "name_en": "Baku",
+      "country": "AZ",
+      "lon": 49.45,
+      "lat": 40.0,
+      "aliases": [
+        "Baku"
+      ]
+    },
+    {
+      "id": "GETBS",
+      "refId": "city:GETBS",
+      "type": "hub",
+      "code": "GETBS",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RAIL_TBILISI"
+      ],
+      "name_zh": "第比利斯",
+      "name_en": "Tbilisi",
+      "country": "GE",
+      "lon": 44.82,
+      "lat": 41.71,
+      "aliases": [
+        "Tbilisi"
+      ]
+    },
+    {
+      "id": "CORR_TRANSSIB",
+      "type": "corridor",
+      "codeStandard": "custom",
+      "name_zh": "西伯利亚大铁路",
+      "name_en": "Trans-Siberian Railway",
+      "country": "RU",
+      "lon": 82.93,
+      "lat": 55.01,
+      "aliases": [
+        "Transsib"
+      ],
+      "refId": "corridor:trans-siberian-railway"
+    },
+    {
+      "id": "PLMLW",
+      "refId": "border-crossing:PLMAA",
+      "type": "rail_border",
+      "code": "PLMLW",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RB_MALASZEWICZE"
+      ],
+      "name_zh": "马拉舍维奇",
+      "name_en": "Malaszewicze",
+      "country": "PL",
+      "lon": 23.51,
+      "lat": 52.02,
+      "aliases": [
+        "Malaszewicze",
+        "Brest",
+        "布列斯特"
+      ]
+    },
+    {
+      "id": "DEDUI",
+      "refId": "rail-terminal:DEDUI",
+      "type": "hub",
+      "code": "DEDUI",
+      "codeStandard": "UN/LOCODE",
+      "legacyIds": [
+        "RAIL_DUISBURG"
+      ],
+      "name_zh": "杜伊斯堡",
+      "name_en": "Duisburg",
+      "country": "DE",
+      "lon": 6.76,
+      "lat": 51.43,
+      "aliases": [
+        "Duisburg"
+      ]
+    },
+    {
+      "id": "BORDER_SZ_HK",
+      "refId": "border-crossing:shenzhen-hong-kong",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "深港陆路口岸",
+      "name_en": "Shenzhen-HK Crossing",
+      "country": "CN",
+      "lon": 114.07,
+      "lat": 22.52,
+      "aliases": [
+        "Lok Ma Chau",
+        "Huanggang",
+        "Shenzhen Bay"
+      ]
+    },
+    {
+      "id": "BORDER_HZMB",
+      "refId": "border-crossing:hong-kong-zhuhai-macao-bridge",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "港珠澳大桥口岸",
+      "name_en": "HK-Zhuhai-Macao Bridge",
+      "country": "CN",
+      "lon": 113.84,
+      "lat": 22.28,
+      "aliases": [
+        "HZMB"
+      ]
+    },
+    {
+      "id": "BORDER_HATTA",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "哈塔口岸",
+      "name_en": "Hatta-Wajaja Border",
+      "country": "AE",
+      "lon": 56.12,
+      "lat": 24.8,
+      "aliases": [
+        "Hatta",
+        "Wajaja"
+      ]
+    },
+    {
+      "id": "BORDER_BATHA",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "巴塔口岸",
+      "name_en": "Al Batha-Ghuwaifat Border",
+      "country": "SA",
+      "lon": 51.58,
+      "lat": 24.0,
+      "aliases": [
+        "Al Batha",
+        "Ghuwaifat"
+      ]
+    },
+    {
+      "id": "BORDER_SALWA",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "萨尔瓦口岸",
+      "name_en": "Salwa-Abu Samra Border",
+      "country": "SA",
+      "lon": 50.78,
+      "lat": 24.72,
+      "aliases": [
+        "Salwa",
+        "Abu Samra"
+      ]
+    },
+    {
+      "id": "BORDER_KFCAUSEWAY",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "法赫德国王大桥口岸",
+      "name_en": "King Fahd Causeway",
+      "country": "SA",
+      "lon": 50.32,
+      "lat": 26.18,
+      "aliases": [
+        "King Fahd Causeway"
+      ]
+    },
+    {
+      "id": "BORDER_KHAFJI",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "哈夫吉口岸",
+      "name_en": "Al Khafji-Nuwaiseeb Border",
+      "country": "SA",
+      "lon": 48.35,
+      "lat": 28.42,
+      "aliases": [
+        "Khafji",
+        "Nuwaiseeb"
+      ]
+    },
+    {
+      "id": "BORDER_HADITHA",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "哈迪塞口岸",
+      "name_en": "Al Haditha-Omari Border",
+      "country": "SA",
+      "lon": 37.13,
+      "lat": 31.52,
+      "aliases": [
+        "Al Haditha",
+        "Al Omari"
+      ]
+    },
+    {
+      "id": "KENBO",
+      "refId": "city:KENBO",
+      "type": "hub",
+      "code": "KENBO",
+      "codeStandard": "UN/LOCODE",
+      "name_zh": "内罗毕",
+      "name_en": "Nairobi",
+      "country": "KE",
+      "lon": 36.82,
+      "lat": -1.29,
+      "aliases": [
+        "Nairobi"
+      ]
+    },
+    {
+      "id": "BORDER_MALABA",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "马拉巴口岸",
+      "name_en": "Malaba Border",
+      "country": "KE",
+      "lon": 34.27,
+      "lat": 0.64,
+      "aliases": [
+        "Malaba"
+      ]
+    },
+    {
+      "id": "UGKLA",
+      "type": "hub",
+      "code": "UGKLA",
+      "codeStandard": "UN/LOCODE",
+      "name_zh": "坎帕拉",
+      "name_en": "Kampala",
+      "country": "UG",
+      "lon": 32.58,
+      "lat": 0.31,
+      "aliases": [
+        "Kampala"
+      ]
+    },
+    {
+      "id": "BORDER_NAKONDE",
+      "type": "border",
+      "codeStandard": "custom",
+      "name_zh": "纳孔德口岸",
+      "name_en": "Tunduma-Nakonde Border",
+      "country": "ZM",
+      "lon": 32.75,
+      "lat": -9.33,
+      "aliases": [
+        "Nakonde",
+        "Tunduma"
+      ]
+    },
+    {
+      "id": "ZMLUN",
+      "type": "hub",
+      "code": "ZMLUN",
+      "codeStandard": "UN/LOCODE",
+      "name_zh": "卢萨卡",
+      "name_en": "Lusaka",
+      "country": "ZM",
+      "lon": 28.28,
+      "lat": -15.42,
+      "aliases": [
+        "Lusaka"
+      ]
+    },
+    {
+      "id": "SDKRT",
+      "type": "hub",
+      "code": "SDKRT",
+      "codeStandard": "UN/LOCODE",
+      "name_zh": "喀土穆",
+      "name_en": "Khartoum",
+      "country": "SD",
+      "lon": 32.56,
+      "lat": 15.5,
+      "aliases": [
+        "Khartoum"
+      ]
+    },
+    {
+      "id": "AEKLF",
+      "type": "port",
+      "code": "AEKLF",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Khor Al Fakkan",
+      "name_zh": "豪尔法坎港",
+      "country": "AE",
+      "lon": 56.3474,
+      "lat": 25.3617
+    },
+    {
+      "id": "AEFJR",
+      "type": "port",
+      "code": "AEFJR",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Fujairah",
+      "name_zh": "富查伊拉港",
+      "country": "AE",
+      "lon": 56.3576,
+      "lat": 25.1766
+    },
+    {
+      "id": "OMSOH",
+      "type": "port",
+      "code": "OMSOH",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Sohar",
+      "name_zh": "苏哈尔港",
+      "country": "OM",
+      "lon": 56.75,
+      "lat": 24.3333
+    },
+    {
+      "id": "BHBAH",
+      "type": "port",
+      "code": "BHBAH",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Bahrain",
+      "name_zh": "巴林港",
+      "country": "BH",
+      "lon": 50.6167,
+      "lat": 26.2055
+    },
+    {
+      "id": "SDPZU",
+      "type": "port",
+      "code": "SDPZU",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Port Sudan",
+      "name_zh": "苏丹港",
+      "country": "SD",
+      "lon": 37.2258,
+      "lat": 19.6114
+    },
+    {
+      "id": "KEMBA",
+      "type": "port",
+      "code": "KEMBA",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Mombasa",
+      "name_zh": "蒙巴萨港",
+      "country": "KE",
+      "lon": 39.6665,
+      "lat": -4.0678
+    },
+    {
+      "id": "TZDAR",
+      "type": "port",
+      "code": "TZDAR",
+      "codeStandard": "UN/LOCODE",
+      "name_en": "Dar Es Salaam",
+      "name_zh": "达累斯萨拉姆港",
+      "country": "TZ",
+      "lon": 39.2845,
+      "lat": -6.7826
+    }
+  ],
+  "corridors": [
+    {
+      "id": "sz_rail_south",
+      "from": "city:CNSNZ",
+      "to": "rail-terminal:CNGGZ",
+      "mode": "road",
+      "corridor": "华南集货短驳",
+      "bidirectional": true
+    },
+    {
+      "id": "gz_rail_south",
+      "from": "city:CNGGZ",
+      "to": "rail-terminal:CNGGZ",
+      "mode": "road",
+      "corridor": "华南集货短驳",
+      "bidirectional": true
+    },
+    {
+      "id": "hk_border_sz",
+      "from": "city:HKHKG",
+      "to": "border-crossing:shenzhen-hong-kong",
+      "mode": "road",
+      "corridor": "深港陆路口岸",
+      "bidirectional": true
+    },
+    {
+      "id": "border_sz_city",
+      "from": "border-crossing:shenzhen-hong-kong",
+      "to": "city:CNSNZ",
+      "mode": "road",
+      "corridor": "深港陆路口岸",
+      "bidirectional": true
+    },
+    {
+      "id": "border_sz_rail",
+      "from": "border-crossing:shenzhen-hong-kong",
+      "to": "rail-terminal:CNGGZ",
+      "mode": "road",
+      "corridor": "深港铁路接驳",
+      "bidirectional": true
+    },
+    {
+      "id": "gz_hzmb_hk",
+      "from": "city:CNGGZ",
+      "to": "border-crossing:hong-kong-zhuhai-macao-bridge",
+      "mode": "road",
+      "corridor": "港珠澳大桥",
+      "bidirectional": true
+    },
+    {
+      "id": "hzmb_hk",
+      "from": "border-crossing:hong-kong-zhuhai-macao-bridge",
+      "to": "city:HKHKG",
+      "mode": "road",
+      "corridor": "港珠澳大桥",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_sc_alashankou",
+      "from": "rail-terminal:CNGGZ",
+      "to": "border-crossing:CNAKL",
+      "mode": "rail",
+      "corridor": "中欧班列北线（阿拉山口）",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_sc_khorgos",
+      "from": "rail-terminal:CNGGZ",
+      "to": "border-crossing:CNHRS",
+      "mode": "rail",
+      "corridor": "中欧班列北线（霍尔果斯）",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_sc_manzhouli",
+      "from": "rail-terminal:CNGGZ",
+      "to": "border-crossing:CNMLX",
+      "mode": "rail",
+      "corridor": "中俄满洲里线",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_ala_astana",
+      "from": "border-crossing:CNAKL",
+      "to": "RAIL_ASTANA",
+      "mode": "rail",
+      "corridor": "哈萨克斯坦铁路干线",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_kho_astana",
+      "from": "border-crossing:CNHRS",
+      "to": "RAIL_ASTANA",
+      "mode": "rail",
+      "corridor": "哈萨克斯坦铁路干线",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_astana_mow",
+      "from": "RAIL_ASTANA",
+      "to": "city:RUMOW",
+      "mode": "rail",
+      "corridor": "俄哈干线",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_mow_mala",
+      "from": "city:RUMOW",
+      "to": "border-crossing:PLMAA",
+      "mode": "rail",
+      "corridor": "中欧班列俄罗斯-白俄干线",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_man_zab",
+      "from": "border-crossing:CNMLX",
+      "to": "border-crossing:RUZBK",
+      "mode": "rail",
+      "corridor": "满洲里-后贝加尔口岸",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_zab_transsib",
+      "from": "border-crossing:RUZBK",
+      "to": "corridor:trans-siberian-railway",
+      "mode": "rail",
+      "corridor": "西伯利亚大铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_transsib_mow",
+      "from": "corridor:trans-siberian-railway",
+      "to": "city:RUMOW",
+      "mode": "rail",
+      "corridor": "西伯利亚大铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_mala_waw",
+      "from": "border-crossing:PLMAA",
+      "to": "city:PLWAW",
+      "mode": "rail",
+      "corridor": "波兰铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_waw_duisburg",
+      "from": "city:PLWAW",
+      "to": "rail-terminal:DEDUI",
+      "mode": "rail",
+      "corridor": "波德铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_waw_bud",
+      "from": "city:PLWAW",
+      "to": "city:HUBUD",
+      "mode": "rail",
+      "corridor": "中东欧铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_duisburg_ams",
+      "from": "rail-terminal:DEDUI",
+      "to": "city:NLAMS",
+      "mode": "rail",
+      "corridor": "莱茵-荷兰铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_duisburg_lon",
+      "from": "rail-terminal:DEDUI",
+      "to": "city:GBLON",
+      "mode": "rail",
+      "corridor": "英吉利海峡隧道铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_duisburg_mad",
+      "from": "rail-terminal:DEDUI",
+      "to": "city:ESMAD",
+      "mode": "rail",
+      "corridor": "西欧铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_duisburg_rom",
+      "from": "rail-terminal:DEDUI",
+      "to": "city:ITROM",
+      "mode": "rail",
+      "corridor": "阿尔卑斯南北铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "rail_bud_rom",
+      "from": "city:HUBUD",
+      "to": "city:ITROM",
+      "mode": "rail",
+      "corridor": "中意铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_ala_aktau",
+      "from": "border-crossing:CNAKL",
+      "to": "KZAAU",
+      "mode": "rail",
+      "corridor": "跨里海中间走廊（哈段）",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_kho_aktau",
+      "from": "border-crossing:CNHRS",
+      "to": "KZAAU",
+      "mode": "rail",
+      "corridor": "跨里海中间走廊（哈段）",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_aktau_caspian",
+      "from": "KZAAU",
+      "to": "sea:caspian-sea",
+      "mode": "sea",
+      "corridor": "里海阿克套-巴库渡轮",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_caspian_baku",
+      "from": "sea:caspian-sea",
+      "to": "city:AZBAK",
+      "mode": "sea",
+      "corridor": "里海阿克套-巴库渡轮",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_baku_tbilisi",
+      "from": "city:AZBAK",
+      "to": "city:GETBS",
+      "mode": "rail",
+      "corridor": "巴库-第比利斯-卡尔斯(BTK)铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_tbilisi_ist",
+      "from": "city:GETBS",
+      "to": "city:TRIST",
+      "mode": "rail",
+      "corridor": "安纳托利亚/BTK铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "mc_ist_bud",
+      "from": "city:TRIST",
+      "to": "city:HUBUD",
+      "mode": "rail",
+      "corridor": "巴尔干-中欧铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_dmm_ruh",
+      "from": "port:SADMM",
+      "to": "city:SARUH",
+      "mode": "rail",
+      "corridor": "达曼-利雅得铁路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_jub_ruh",
+      "from": "port:SAJUB",
+      "to": "city:SARUH",
+      "mode": "road",
+      "corridor": "朱拜勒-利雅得公路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_jed_ruh",
+      "from": "city:SAJED",
+      "to": "city:SARUH",
+      "mode": "road",
+      "corridor": "吉达-利雅得陆桥",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_durban_jnb",
+      "from": "port:ZADUR",
+      "to": "city:ZAJNB",
+      "mode": "rail",
+      "corridor": "德班-约翰内斯堡N3/Transnet走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_jib_add",
+      "from": "port:DJJIB",
+      "to": "city:ETADD",
+      "mode": "rail",
+      "corridor": "亚吉铁路（吉布提-亚的斯亚贝巴）",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_aqaba_amm",
+      "from": "port:JOAQJ",
+      "to": "city:JOAMM",
+      "mode": "road",
+      "corridor": "亚喀巴-安曼沙漠公路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_portsaid_cai",
+      "from": "port:EGPSD",
+      "to": "city:EGCAI",
+      "mode": "road",
+      "corridor": "塞得港-开罗公路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_alex_cai",
+      "from": "port:EGALY",
+      "to": "city:EGCAI",
+      "mode": "rail",
+      "corridor": "亚历山大-开罗走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_suez_cai",
+      "from": "port:EGSUZ",
+      "to": "city:EGCAI",
+      "mode": "road",
+      "corridor": "苏伊士-开罗走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_koper_bud",
+      "from": "port:SIKOP",
+      "to": "city:HUBUD",
+      "mode": "rail",
+      "corridor": "科佩尔-布达佩斯亚得里亚铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_piraeus_bud",
+      "from": "port:GRPIR",
+      "to": "city:HUBUD",
+      "mode": "rail",
+      "corridor": "比雷埃夫斯-匈塞中欧陆海快线",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_rot_ams",
+      "from": "port:NLRTM",
+      "to": "city:NLAMS",
+      "mode": "rail",
+      "corridor": "鹿特丹-阿姆斯特丹内陆连接",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_gdansk_waw",
+      "from": "port:PLGDN",
+      "to": "city:PLWAW",
+      "mode": "rail",
+      "corridor": "格但斯克-华沙铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_val_mad",
+      "from": "port:ESVLC",
+      "to": "city:ESMAD",
+      "mode": "rail",
+      "corridor": "瓦伦西亚-马德里铁路",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_bar_mad",
+      "from": "port:ESBCN",
+      "to": "city:ESMAD",
+      "mode": "rail",
+      "corridor": "巴塞罗那-马德里走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_alg_mad",
+      "from": "port:ESALG",
+      "to": "city:ESMAD",
+      "mode": "rail",
+      "corridor": "阿尔赫西拉斯-马德里走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_gen_rom",
+      "from": "port:ITGOA",
+      "to": "city:ITROM",
+      "mode": "rail",
+      "corridor": "热那亚-罗马走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_civ_rom",
+      "from": "port:ITCVV",
+      "to": "city:ITROM",
+      "mode": "road",
+      "corridor": "奇维塔韦基亚-罗马走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_mzx_mex",
+      "from": "port:MXZLO",
+      "to": "city:MXMEX",
+      "mode": "rail",
+      "corridor": "曼萨尼约-墨西哥城铁路/公路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_lzc_mex",
+      "from": "port:MXLZC",
+      "to": "city:MXMEX",
+      "mode": "rail",
+      "corridor": "拉萨罗卡德纳斯-墨西哥城走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_ver_mex",
+      "from": "port:MXVER",
+      "to": "city:MXMEX",
+      "mode": "rail",
+      "corridor": "韦拉克鲁斯-墨西哥城走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_bun_bog",
+      "from": "port:COBUN",
+      "to": "city:COBOG",
+      "mode": "road",
+      "corridor": "布埃纳文图拉-波哥大公路走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_ctg_bog",
+      "from": "port:COCTG",
+      "to": "city:COBOG",
+      "mode": "road",
+      "corridor": "卡塔赫纳-波哥大走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_san_scl",
+      "from": "port:CLSAI",
+      "to": "city:CLSCL",
+      "mode": "road",
+      "corridor": "圣安东尼奥-圣地亚哥走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_valp_scl",
+      "from": "port:CLVAP",
+      "to": "city:CLSCL",
+      "mode": "road",
+      "corridor": "瓦尔帕莱索-圣地亚哥走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "reg_santos_sao",
+      "from": "port:BRSSZ",
+      "to": "city:BRSAO",
+      "mode": "rail",
+      "corridor": "桑托斯-圣保罗走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_klf_dxb",
+      "from": "AEKLF",
+      "to": "city:AEDXB",
+      "mode": "road",
+      "corridor": "豪尔法坎-迪拜哈贾尔山脉公路",
+      "viaCoords": [
+        [
+          55.88,
+          25.29
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_fjr_dxb",
+      "from": "AEFJR",
+      "to": "city:AEDXB",
+      "mode": "road",
+      "corridor": "富查伊拉-迪拜E84山区高速",
+      "viaCoords": [
+        [
+          55.85,
+          25.13
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_soh_hatta",
+      "from": "OMSOH",
+      "to": "BORDER_HATTA",
+      "mode": "road",
+      "corridor": "苏哈尔-哈塔跨境走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_hatta_dxb",
+      "from": "BORDER_HATTA",
+      "to": "city:AEDXB",
+      "mode": "road",
+      "corridor": "苏哈尔-哈塔跨境走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_soh_mct",
+      "from": "OMSOH",
+      "to": "city:OMMCT",
+      "mode": "road",
+      "corridor": "巴提奈沿海公路走廊",
+      "viaCoords": [
+        [
+          57.4,
+          23.82
+        ],
+        [
+          58.05,
+          23.62
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_dxb_batha",
+      "from": "city:AEDXB",
+      "to": "BORDER_BATHA",
+      "mode": "road",
+      "corridor": "阿联酋E11海湾陆桥",
+      "viaCoords": [
+        [
+          54.85,
+          24.45
+        ],
+        [
+          53.5,
+          23.85
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_batha_ruh",
+      "from": "BORDER_BATHA",
+      "to": "city:SARUH",
+      "mode": "road",
+      "corridor": "巴塔-利雅得海湾陆桥",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_batha_dmm",
+      "from": "BORDER_BATHA",
+      "to": "port:SADMM",
+      "mode": "road",
+      "corridor": "巴塔-胡富夫-达曼走廊",
+      "viaCoords": [
+        [
+          49.58,
+          25.38
+        ],
+        [
+          49.65,
+          26.25
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_dmm_salwa",
+      "from": "port:SADMM",
+      "to": "BORDER_SALWA",
+      "mode": "road",
+      "corridor": "达曼-萨尔瓦海湾公路",
+      "viaCoords": [
+        [
+          49.65,
+          26.25
+        ],
+        [
+          49.58,
+          25.38
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_ruh_salwa",
+      "from": "city:SARUH",
+      "to": "BORDER_SALWA",
+      "mode": "road",
+      "corridor": "利雅得-萨尔瓦陆桥",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_salwa_doh",
+      "from": "BORDER_SALWA",
+      "to": "city:QADOH",
+      "mode": "road",
+      "corridor": "萨尔瓦-多哈跨境公路",
+      "viaCoords": [
+        [
+          51.15,
+          25.05
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_dmm_kfc",
+      "from": "port:SADMM",
+      "to": "BORDER_KFCAUSEWAY",
+      "mode": "road",
+      "corridor": "法赫德国王跨海大桥",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_kfc_bah",
+      "from": "BORDER_KFCAUSEWAY",
+      "to": "BHBAH",
+      "mode": "road",
+      "corridor": "法赫德国王跨海大桥",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_dmm_khafji",
+      "from": "port:SADMM",
+      "to": "BORDER_KHAFJI",
+      "mode": "road",
+      "corridor": "达曼-哈夫吉北上公路",
+      "viaCoords": [
+        [
+          49.65,
+          26.45
+        ],
+        [
+          48.5,
+          27.5
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_ruh_khafji",
+      "from": "city:SARUH",
+      "to": "BORDER_KHAFJI",
+      "mode": "road",
+      "corridor": "利雅得-哈夫吉陆桥",
+      "bidirectional": true
+    },
+    {
+      "id": "mea_khafji_kwi",
+      "from": "BORDER_KHAFJI",
+      "to": "city:KWKWI",
+      "mode": "road",
+      "corridor": "哈夫吉-科威特城跨境公路",
+      "viaCoords": [
+        [
+          48.05,
+          28.95
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_jed_ynb",
+      "from": "city:SAJED",
+      "to": "port:SAYNB",
+      "mode": "road",
+      "corridor": "红海西岸高速走廊",
+      "viaCoords": [
+        [
+          39.05,
+          22.8
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_ynb_haditha",
+      "from": "port:SAYNB",
+      "to": "BORDER_HADITHA",
+      "mode": "road",
+      "corridor": "红海-约旦陆桥",
+      "viaCoords": [
+        [
+          37.6,
+          27.5
+        ]
+      ],
+      "bidirectional": true
+    },
+    {
+      "id": "mea_haditha_amm",
+      "from": "BORDER_HADITHA",
+      "to": "city:JOAMM",
+      "mode": "road",
+      "corridor": "哈迪塞-安曼跨境公路",
+      "bidirectional": true
+    },
+    {
+      "id": "af_pzu_krt",
+      "from": "SDPZU",
+      "to": "SDKRT",
+      "mode": "road",
+      "corridor": "苏丹港-喀土穆红海内陆走廊",
+      "bidirectional": true
+    },
+    {
+      "id": "af_mba_nbo",
+      "from": "KEMBA",
+      "to": "city:KENBO",
+      "mode": "rail",
+      "corridor": "蒙巴萨-内罗毕标轨铁路(SGR)",
+      "bidirectional": true
+    },
+    {
+      "id": "af_nbo_malaba",
+      "from": "city:KENBO",
+      "to": "BORDER_MALABA",
+      "mode": "road",
+      "corridor": "东非北部走廊（肯尼亚段）",
+      "bidirectional": true
+    },
+    {
+      "id": "af_malaba_kla",
+      "from": "BORDER_MALABA",
+      "to": "UGKLA",
+      "mode": "road",
+      "corridor": "东非北部走廊（乌干达段）",
+      "bidirectional": true
+    },
+    {
+      "id": "af_dar_nakonde",
+      "from": "TZDAR",
+      "to": "BORDER_NAKONDE",
+      "mode": "rail",
+      "corridor": "坦赞铁路走廊（坦桑段）",
+      "bidirectional": true
+    },
+    {
+      "id": "af_nakonde_lun",
+      "from": "BORDER_NAKONDE",
+      "to": "ZMLUN",
+      "mode": "rail",
+      "corridor": "坦赞铁路走廊（赞比亚段）",
+      "bidirectional": true
+    }
+  ]
+}
