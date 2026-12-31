@@ -85,7 +85,7 @@
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
 | `params` | `object` | 可选 | `{}` | 本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界返回 400。 |
-| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
+| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from。未知节点或归一化后相邻站点重复返回 400。连续航班的中转不重复收取起运费用。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 | `segmentModes` | `string[] \| string` | 可选 | `—` | 配合 via 使用，每段一个已启用的主运输方式，顺序与行程一致。例：via=["TRMER"]，segmentModes=["sea","road"]。GET 用逗号分隔。compare 仅对 viaRoutes 生效。 |
 
 **请求示例**
@@ -211,7 +211,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
     }
   ],
   "meta": {
-    "modelVersion": "2026.12-params-2",
+    "modelVersion": "2026.12-params-3",
     "overrides": {},
     "cache": {
       "hit": true,
@@ -239,7 +239,7 @@ curl 'http://127.0.0.1:4180/v1/routes?from=CNSNZ&to=NLAMS&modes=sea%2Cair%2Crail
 | `maxRoutes` | `number` | 可选 | `8` | 返回路径数量上限，有效范围 1–24（各运输方式轮询交叉选取以保留多样性）。 |
 | `includeGeometry` | `boolean` | 可选 | `false` | 是否在分段 legs 中返回完整经纬度折线坐标数组 geometry（用于地图渲染，开启会增加响应体积）。 |
 | `params` | `object` | 可选 | `{}` | 本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界返回 400。 |
-| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
+| `via` | `string \| object \| (string \| object)[]` | 可选 | `[]` | 按顺序指定中转点，解析规则同 from。未知节点或归一化后相邻站点重复返回 400。连续航班的中转不重复收取起运费用。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。 |
 | `segmentModes` | `string[] \| string` | 可选 | `—` | 配合 via 使用，每段一个已启用的主运输方式，顺序与行程一致。例：via=["TRMER"]，segmentModes=["sea","road"]。GET 用逗号分隔。compare 仅对 viaRoutes 生效。 |
 
 **请求示例**
@@ -352,7 +352,7 @@ curl 'http://127.0.0.1:4180/v1/routes/compare?from=CNSNZ&to=NLAMS&modes=sea%2Cai
     "bestLandDays": 20
   },
   "meta": {
-    "modelVersion": "2026.12-params-2",
+    "modelVersion": "2026.12-params-3",
     "overrides": {},
     "cache": {
       "hit": false,
@@ -390,7 +390,7 @@ curl 'http://127.0.0.1:4180/v1/model/params'
 
 ```json
 {
-  "modelVersion": "2026.12-params-2",
+  "modelVersion": "2026.12-params-3",
   "groups": [
     {
       "id": "mode",

@@ -7,19 +7,11 @@ import { createAirRouter } from './air-router.mjs';
 import { createLandRouter } from './land-router.mjs';
 import { createSeaAirRouter } from './sea-air-router.mjs';
 import { createCountryAvoidance } from './land-mask.mjs';
-import { COORDINATE_PATTERN, combineViaRoutes, viaTokens } from './via-router.mjs';
+import { COORDINATE_PATTERN, combineViaRoutes, prioritizeExtremes, viaTokens } from './via-router.mjs';
 
 // Internal segment and comparison calls inherit the outer request's synchronous scope.
 function scoped(compute) {
   return (input) => withCostParams(resolveCostParams(input.params), () => compute(input));
-}
-
-// Truncation must not discard the cheapest option just because it is slow.
-function extremesFirst(routes) {
-  if (routes.length < 2) return routes;
-  const fastest = routes.reduce((a, b) => a.metrics.transitDays <= b.metrics.transitDays ? a : b);
-  const cheapest = routes.reduce((a, b) => a.metrics.costIndex <= b.metrics.costIndex ? a : b);
-  return [...new Set([routes[0], fastest, cheapest, ...routes])];
 }
 
 const fold = (s) => String(s ?? '').normalize('NFKC').trim().toLowerCase();
@@ -250,7 +242,7 @@ export function createRouter(compiledGraph, { gateways, onCandidate } = {}) {
   function interleaveDiverseRoutes(byMode, maxRoutes) {
     // Round-robin pick across available modes so business gets sea + sea detour + air + rail options
     const groups = Object.groupBy(Object.values(byMode).flat(), route => route.gatewayChain ?? route.mode);
-    const buckets = Object.values(groups).map(extremesFirst);
+    const buckets = Object.values(groups).map(routes => prioritizeExtremes(routes, true));
     const out = [];
     let idx = 0;
     while (out.length < maxRoutes) {
@@ -396,12 +388,16 @@ export function createRouter(compiledGraph, { gateways, onCandidate } = {}) {
     const scopedSearch = !viaNodes.length && !isViaSegment && gatewaySearch && gatewaySearch.applies(originNode, destNode);
 
     if (viaNodes.length) {
+      const points = [originNode, ...viaNodes, destNode];
+      if (points.some((point, i) => point.id === points[i + 1]?.id)) {
+        throw Object.assign(new Error('Adjacent itinerary stops must be distinct'), { statusCode: 400 });
+      }
       const routeSegment = (from, to, index) => findRoutes({
         from, to, modes: segmentModes ? [segmentModes[index]] : modeList, avoid: [...airAvoidSet], includeGeometry, maxRoutes: 24,
       }, mask, true);
       const combined = viaIds.some((id) => avoidSet.has(id))
         ? { routes: [], byMode: {} }
-        : combineViaRoutes([originNode, ...viaNodes, destNode], routeSegment, maxRoutes, interleaveDiverseRoutes);
+        : combineViaRoutes(points, routeSegment, maxRoutes, interleaveDiverseRoutes);
       Object.assign(byMode, combined.byMode);
       const itinerary = [originNode.id, ...viaIds, destNode.id].join('>');
       selected = combined.routes.map((route, i) => ({

@@ -6,7 +6,7 @@
 //
 // Keys are dotted paths into DEFAULT_COST_PARAMS.
 
-export const MODEL_VERSION = '2026.12-params-2';
+export const MODEL_VERSION = '2026.12-params-3';
 
 export const PARAM_GROUPS = [
   {

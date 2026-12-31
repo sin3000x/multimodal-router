@@ -168,13 +168,13 @@ export function legPricing(leg, countryOf) {
   return { borderTypes, borderDays: total('days'), borderCost: total('cost'), isSeaAirTransfer: leg.isSeaAirTransfer };
 }
 
-export function scoreRoute(_primaryMode, legs, { legOptions = [] } = {}) {
+export function scoreRoute(_primaryMode, legs, { legOptions = [], previousAirDays } = {}) {
   const details = [];
   let totalDist = 0;
-  let totalDays = 0;
+  let totalDays = previousAirDays ?? 0;
   let totalCost = 0;
-  let mainLegIndex = 0;
-  let prevMainMode = null;
+  let mainLegIndex = previousAirDays === undefined ? 0 : 1;
+  let prevMainMode = mainLegIndex ? 'air' : null;
 
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i];
@@ -199,10 +199,12 @@ export function scoreRoute(_primaryMode, legs, { legOptions = [] } = {}) {
   }
 
   const transferCount = Math.max(0, mainLegIndex - 1);
+  const roundedDays = +totalDays.toFixed(1);
+  const alreadyCounted = +(previousAirDays ?? 0).toFixed(1);
 
   return {
     distanceKm: +totalDist.toFixed(1),
-    transitDays: +totalDays.toFixed(1),
+    transitDays: +(roundedDays - alreadyCounted).toFixed(1),
     costIndex: +totalCost.toFixed(2),
     transferCount,
     breakdown: { legs: details },

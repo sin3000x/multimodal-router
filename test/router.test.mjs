@@ -1078,3 +1078,25 @@ test('country exclusions apply to surface access for both sea and air, with or w
     assert.deepEqual(router.findRoutes(query).routes, []);
   }
 });
+
+test('naming a connecting airport preserves flight pricing, rounding and transfer count', async () => {
+  const { scoreItinerary } = await import('../src/engine/via-router.mjs');
+  for (const params of [undefined, { 'mode.air.speedKmh': 730, 'transfer.costIndex': 2.3, 'transfer.dwellDays': 0.93 }]) {
+    const query = { from: 'CNSNZ', to: 'AEDXB', modes: ['road', 'air'], params };
+    const implicit = router.findRoutes({ ...query, via: ['SZX', 'MCT'], segmentModes: ['road', 'air', 'road'] })
+      .routes.find(route => route.nodeSequence.includes('BKK'));
+    const explicit = router.findRoutes({ ...query, via: ['SZX', 'BKK', 'MCT'], segmentModes: ['road', 'air', 'air', 'road'] })
+      .routes.find(route => route.legs.length === 4);
+    assert(implicit && explicit);
+    assert.deepEqual(explicit.metrics, implicit.metrics);
+    assert.deepEqual(explicit.segments.map(s => s.mode), ['road', 'air', 'air', 'road']);
+    assert.deepEqual(scoreItinerary(explicit.legs, id => router.resolveNode(id)?.country, params), explicit.metrics);
+  }
+});
+
+test('adjacent via stops, including endpoint aliases, cannot create local legs', () => {
+  for (const via of [['SZX', 'airport:SZX'], ['CNSZX'], ['city:AEDXB']]) {
+    assert.throws(() => router.findRoutes({ from: 'CNSNZ', to: 'AEDXB', via }), { statusCode: 400 });
+  }
+  assert.equal(router.findRoutes({ from: 'CNSNZ', to: 'CNSNZ' }).routes[0].mode, 'local');
+});

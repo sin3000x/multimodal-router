@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { viaTokens } from '../engine/via-router.mjs';
 
 // Routing changes can invalidate cached results even when the graph is unchanged.
-const ROUTING_VERSION = 17;
+const ROUTING_VERSION = 18;
 
 function canonicalParams(params = {}) {
   const costParams = normalizeParamOverrides(params.params);

@@ -14,10 +14,14 @@ const SEGMENT_CANDIDATES_PER_MODE = SEARCH_PARAMS.viaSearch.segmentCandidatesPer
 const routeMode = (mode) => mode === 'road' || mode === 'rail' ? 'land' : mode;
 const compareOptions = (a, b) => a.days - b.days || a.cost - b.cost;
 
-function retainExtremes(sorted, limit, cost) {
-  if (sorted.length <= limit || limit < 2) return sorted.slice(0, limit);
-  const cheapest = sorted.reduce((a, b) => cost(a) <= cost(b) ? a : b);
-  return [...new Set([sorted[0], cheapest, ...sorted])].slice(0, limit);
+// Keep the curated primary first for final display. Prefix searches have no such preference.
+export function prioritizeExtremes(routes, keepPrimary = false) {
+  if (routes.length < 2) return routes;
+  const days = r => r.metrics?.transitDays ?? r.days;
+  const cost = r => r.metrics?.costIndex ?? r.cost;
+  const fastest = routes.reduce((a, b) => days(a) <= days(b) ? a : b);
+  const cheapest = routes.reduce((a, b) => cost(a) <= cost(b) ? a : b);
+  return [...new Set([...(keepPrimary ? [routes[0]] : []), fastest, cheapest, ...routes])];
 }
 
 function segmentCandidates(routes) {
@@ -25,11 +29,19 @@ function segmentCandidates(routes) {
     a.metrics.transitDays - b.metrics.transitDays || a.metrics.costIndex - b.metrics.costIndex
   );
   return Object.values(Object.groupBy(sorted, route => route.mode)).flatMap(group =>
-    retainExtremes(group, SEGMENT_CANDIDATES_PER_MODE, r => r.metrics.costIndex));
+    prioritizeExtremes(group).slice(0, SEGMENT_CANDIDATES_PER_MODE));
 }
 
 export function appendSegment(option, route, from, to) {
-  const { mode, modeLabel, metrics, legs } = route;
+  const { mode, modeLabel, legs } = route;
+  // Carry unrounded time across consecutive flights, even at explicit via stops.
+  const previousAirDays = legs[0]?.mode === 'air' ? option?.flightDays : undefined;
+  const metrics = previousAirDays === undefined ? route.metrics : scoreRoute(mode, legs, {
+    previousAirDays, legOptions: legs.map(leg => legPricing(leg)),
+  });
+  const flightDays = legs.at(-1)?.mode === 'air'
+    ? metrics.breakdown.legs.reduce((sum, leg) => sum + leg.subtotal.transitDays, previousAirDays ?? 0)
+    : undefined;
   const trunks = legs.filter((leg) => leg.kind !== 'drayage');
   const entryMode = trunks[0]?.mode ?? mode;
   const exitMode = trunks.at(-1)?.mode ?? mode;
@@ -45,6 +57,7 @@ export function appendSegment(option, route, from, to) {
     transfers,
     boundaries: [...(option?.boundaries ?? []), changeMode ? transfers.at(-1) : null],
     exitMode,
+    flightDays,
     days: (option?.days ?? 0) + metrics.transitDays + (transfer?.dwellDays ?? 0),
     cost: (option?.cost ?? 0) + metrics.costIndex + (transfer?.costIndex ?? 0),
   };
@@ -63,7 +76,7 @@ function viaBreakdown(option, points) {
     legs.push(...segmentLegs);
     roundingDays += metrics.transitDays - segmentLegs.reduce((sum, leg) => sum + leg.subtotal.transitDays, 0);
   }
-  return { legs, roundingDays: +roundingDays.toFixed(2) };
+  return { legs, roundingDays: +roundingDays.toFixed(2) || 0 };
 }
 
 export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) {
@@ -84,7 +97,7 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
     }
     // Keep a bounded set of prefixes for long waypoint lists. The entry/exit
     // modes determine the next transfer and the outer modes preserve diversity.
-    options = [...buckets.values()].flatMap((bucket) => retainExtremes(bucket.sort(compareOptions), maxRoutes, item => item.cost));
+    options = [...buckets.values()].flatMap((bucket) => prioritizeExtremes(bucket.sort(compareOptions)).slice(0, maxRoutes));
     if (!options.length) break;
   }
 

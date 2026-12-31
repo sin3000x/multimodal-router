@@ -60,7 +60,7 @@ const VIA_PARAM = {
   type: 'string | object | (string | object)[]',
   required: false,
   defaultValue: '[]',
-  desc: '按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。',
+  desc: '按顺序指定中转点，解析规则同 from。未知节点或归一化后相邻站点重复返回 400。连续航班的中转不重复收取起运费用。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。',
 };
 
 const SEGMENT_MODES = {
@@ -117,7 +117,7 @@ export const API_ENDPOINTS = [
           metrics: { distanceKm: 18520.4, transitDays: 31.2, costIndex: 1.0 },
         },
       ],
-      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: true, layer: 'memory', key: 'e7a1...' } },
+      meta: { modelVersion: '2026.12-params-3', overrides: {}, cache: { hit: true, layer: 'memory', key: 'e7a1...' } },
     },
   },
   {
@@ -172,7 +172,7 @@ export const API_ENDPOINTS = [
         bestAlternativeDays: 38.6,
         bestLandDays: 20.0,
       },
-      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: false, layer: 'compute', key: 'a41d...' } },
+      meta: { modelVersion: '2026.12-params-3', overrides: {}, cache: { hit: false, layer: 'compute', key: 'a41d...' } },
     },
   },
   {
@@ -191,7 +191,7 @@ export const API_ENDPOINTS = [
       { name: 'formulas[]', type: 'object[]', desc: '干线、短驳与口岸、方案合计公式。' },
     ],
     responseSample: {
-      modelVersion: '2026.12-params-2',
+      modelVersion: '2026.12-params-3',
       groups: [{ id: 'mode', params: [{ key: 'mode.sea.speedKmh', default: 35, adjustable: true, min: 1, max: 2000 }] }],
     },
   },
