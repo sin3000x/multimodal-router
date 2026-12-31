@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { viaTokens } from '../engine/via-router.mjs';
 
 // Routing changes can invalidate cached results even when the graph is unchanged.
-const ROUTING_VERSION = 14;
+const ROUTING_VERSION = 16;
 
 function canonicalParams(params = {}) {
   const costParams = normalizeParamOverrides(params.params);
@@ -27,6 +27,7 @@ function canonicalParams(params = {}) {
 export function createRouteCache({
   dbPath,
   graphVersion,
+  gateways,
   maxMemoryEntries = 2000,
 }) {
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -70,6 +71,7 @@ export function createRouteCache({
     const body = JSON.stringify({
       graphVersion,
       routingVersion: ROUTING_VERSION,
+      gateways,
       kind,
       ...canonicalParams(params),
     });

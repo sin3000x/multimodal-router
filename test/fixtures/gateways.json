@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "originCountries": ["CN", "HK"],
+  "destinationCountries": ["AE", "BH", "EG", "KW", "OM", "QA", "SA"],
+  "airports": ["AUH", "BAH", "CAI", "CAN", "DOH", "DWC", "DXB", "HKG", "IST", "KWI", "MCT", "RUH", "SZX"],
+  "ports": ["AEFJR", "AEJEA", "AEKLF", "CNNSA", "CNSHK", "CNYTN", "EGALY", "EGPSD", "HKHKG", "JOAQJ", "OMSLL", "SAJED", "TRMER"],
+  "independentPassages": true,
+  "accessKm": 220,
+  "deliveryKm": 3000,
+  "transferKm": 1300,
+  "coastalKm": 500,
+  "distributionKm": 1500,
+  "maxSegments": 1200,
+  "maxCandidates": 12000,
+  "cacheEntries": 2500
+}

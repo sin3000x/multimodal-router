@@ -25,7 +25,7 @@ function segmentCandidates(routes) {
   });
 }
 
-function appendSegment(option, route, from, to) {
+export function appendSegment(option, route, from, to) {
   const { mode, modeLabel, metrics, legs } = route;
   const trunks = legs.filter((leg) => leg.kind !== 'drayage');
   const entryMode = trunks[0]?.mode ?? mode;
@@ -87,40 +87,45 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
 
   const byMode = {};
   for (const option of options.sort(compareOptions)) {
-    const { routes, segments, transfers } = option;
-    const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
-    const sum = (key) => segments.reduce((total, segment) => total + segment.metrics[key], 0);
-    const breakdown = viaBreakdown(option, points);
-    const joinPaths = (arrays, key) => arrays.reduce((path, part) => {
-      const sharesBoundary = path.length && key(path.at(-1)) === key(part[0]);
-      path.push(...(sharesBoundary ? part.slice(1) : part));
-      return path;
-    }, []);
-    (byMode[mode] ??= []).push({
-      mode,
-      modeLabel: segments.map((segment) => segment.modeLabel).join('+'),
-      likelihood: routes.every((route) => route.likelihood === 'primary') ? 'primary' : 'alternative',
-      originGateway: routes[0].originGateway,
-      destGateway: routes.at(-1).destGateway,
-      chokepoints: [...new Map(routes.flatMap((route) => route.chokepoints).map((cp) => [cp.id, cp])).values()],
-      nodeSequence: joinPaths(routes.map((route) => route.nodeSequence), (id) => id),
-      waypoints: joinPaths(routes.map((route, index) => route.waypoints.map((waypoint, waypointIndex, waypoints) =>
-        (index > 0 && waypointIndex === 0) || (index < routes.length - 1 && waypointIndex === waypoints.length - 1)
-          ? { ...waypoint, role: 'via' }
-          : waypoint
-      )), (waypoint) => waypoint?.id),
-      legs: segments.flatMap((segment) => segment.legs),
-      segments,
-      transfers,
-      metrics: {
-        distanceKm: +sum('distanceKm').toFixed(1),
-        transitDays: +option.days.toFixed(1),
-        costIndex: +option.cost.toFixed(2),
-        transferCount: sum('transferCount') + transfers.length,
-        breakdown,
-      },
-      signature: routes.map((route) => route.signature).join('|'),
-    });
+    const route = assembleRoute(option, points);
+    (byMode[route.mode] ??= []).push(route);
   }
   return { byMode, routes: selectRoutes(byMode, maxRoutes) };
+}
+
+export function assembleRoute(option, points) {
+  const { routes, segments, transfers } = option;
+  const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
+  const sum = (key) => segments.reduce((total, segment) => total + segment.metrics[key], 0);
+  const breakdown = viaBreakdown(option, points);
+  const joinPaths = (arrays, key) => arrays.reduce((path, part) => {
+    const sharesBoundary = path.length && key(path.at(-1)) === key(part[0]);
+    path.push(...(sharesBoundary ? part.slice(1) : part));
+    return path;
+  }, []);
+  return {
+    mode,
+    modeLabel: segments.map((segment) => segment.modeLabel).join('+'),
+    likelihood: routes.every((route) => route.likelihood === 'primary') ? 'primary' : 'alternative',
+    originGateway: routes[0].originGateway,
+    destGateway: routes.at(-1).destGateway,
+    chokepoints: [...new Map(routes.flatMap((route) => route.chokepoints).map((cp) => [cp.id, cp])).values()],
+    nodeSequence: joinPaths(routes.map((route) => route.nodeSequence), (id) => id),
+    waypoints: joinPaths(routes.map((route, index) => route.waypoints.map((waypoint, waypointIndex, waypoints) =>
+      (index > 0 && waypointIndex === 0) || (index < routes.length - 1 && waypointIndex === waypoints.length - 1)
+        ? { ...waypoint, role: 'via' }
+        : waypoint
+    )), (waypoint) => waypoint?.id),
+    legs: segments.flatMap((segment) => segment.legs),
+    segments,
+    transfers,
+    metrics: {
+      distanceKm: +sum('distanceKm').toFixed(1),
+      transitDays: +option.days.toFixed(1),
+      costIndex: +option.cost.toFixed(2),
+      transferCount: sum('transferCount') + transfers.length,
+      breakdown,
+    },
+    signature: routes.map((route) => route.signature).join('|'),
+  };
 }

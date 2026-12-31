@@ -81,6 +81,7 @@ export async function createRouterService({
   manifestPath = join(BASELINE_COMPILED_DIR, 'manifest.json'),
   dbPath = join(ROOT_DIR, 'var', 'route-cache.sqlite'),
   maxMemoryEntries = 2000,
+  gatewayPath = process.env.ROUTER_GATEWAYS_FILE || join(ROOT_DIR, 'config/gateways.json'),
   logRequests = false,
 } = {}) {
   const [graph, loadedManifest] = await Promise.all([
@@ -90,7 +91,9 @@ export async function createRouterService({
 
   const manifest = loadedManifest?.graphVersion === graph.graphVersion ? loadedManifest : null;
 
-  const router = createRouter(graph);
+  const gateways = JSON.parse(await readFile(gatewayPath, 'utf8'));
+  if (typeof gateways.enabled !== 'boolean') throw new Error('Missing gateway enabled flag');
+  const router = createRouter(graph, { gateways });
   const gatewayTypes = getGatewayTypes(graph);
   const landDegreeById = new Map();
   for (const edge of graph.landEdges ?? []) {
@@ -101,6 +104,7 @@ export async function createRouterService({
     dbPath,
     graphVersion: graph.graphVersion,
     maxMemoryEntries,
+    gateways,
   });
 
   function canonicalRouteParams(raw) {
@@ -199,6 +203,7 @@ export async function createRouterService({
           ok: true,
           service: 'multimodal-router',
           graphVersion: graph.graphVersion,
+          gatewaySearch: router.gatewayInfo,
           builtAt: manifest?.builtAt ?? null,
           airnetAsOf: graph.meta?.airline_routes?.dataAsOf ?? null,
           counts: manifest?.counts ?? null,
