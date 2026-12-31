@@ -294,6 +294,25 @@ test('Node avoidance flags affected baselines and reroutes gateways and land cro
   }
 });
 
+test('Single-source sea search resumes through a prior destination and isolates closures', () => {
+  const nodes = [0, 1, 2, 3].map(id => ({
+    id: 'PORT' + id, type: 'port', marnetVertexId: id, lon: id, lat: 0,
+  }));
+  const edges = [0, 1, 2].map(id => ({
+    id, u: id, v: id + 1, distanceKm: 112, coords: [[id, 0], [id + 1, 0]],
+    passage: id === 1 ? 'CP_TEST' : null,
+  }));
+  const sea = createSeaRouter({nodes, marnet: {vertices: nodes, edges}});
+  const [a, b, c, d] = nodes;
+  const blocked = {avoidSet: new Set(['CP_TEST'])};
+  assert.equal(sea(a,b)[0].metrics.distanceKm,112);
+  assert.deepEqual(sea(a,d,blocked),[]);
+  assert.equal(sea(a,d)[0].metrics.distanceKm,336);
+  assert.equal(sea(a,c,{includeGeometry:true})[0].legs[0].distanceKm,224);
+  assert.equal(sea(a,b,blocked)[0].metrics.distanceKm,112);
+  assert.equal(sea(d,b)[0].metrics.distanceKm,224);
+});
+
 test('Road network fallback exposes and avoids a traversed border vertex', () => {
   const via = { id: 'BORDER', type: 'border', roadVertexId: 1 };
   const from = { id: 'FROM', lon: 0, lat: 0, roadVertexId: 0 };
@@ -309,6 +328,11 @@ test('Road network fallback exposes and avoids a traversed border vertex', () =>
       ],
     },
   });
+  assert.deepEqual(findRoadPath(from, to).viaNodes, [via.id]);
+  assert.equal(findRoadPath(from, to, { maxRoadKm: 200 }), null);
+  assert.equal(findRoadPath(from, to, { blocksCountryPath: () => true }), null);
+  assert.equal(findRoadPath({ ...from, roadSnapKm: 5 }, to).distanceKm, 230);
+  findRoadPath(from, to).viaNodes.pop();
   assert.deepEqual(findRoadPath(from, to).viaNodes, [via.id]);
   const detour = findRoadPath(from, to, { avoidSet: new Set([via.id]) });
   assert.deepEqual(detour.viaNodes, []);

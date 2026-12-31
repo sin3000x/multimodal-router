@@ -4,40 +4,47 @@ import { borderPenalty, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 import { createRoadRouter } from './road-router.mjs';
 
+// Parallel arrays avoid allocating a record for each tentative distance.
+// Keep strict comparisons and left-first ties to preserve equal-cost paths.
 class MinHeap {
-  constructor() {
-    this.heap = [];
-  }
+  ids = [];
+  distances = [];
+
   get size() {
-    return this.heap.length;
+    return this.ids.length;
   }
-  push(item) {
-    this.heap.push(item);
-    let idx = this.heap.length - 1;
-    while (idx > 0) {
-      const parent = (idx - 1) >> 1;
-      if (this.heap[parent].dist <= this.heap[idx].dist) break;
-      [this.heap[parent], this.heap[idx]] = [this.heap[idx], this.heap[parent]];
-      idx = parent;
+
+  push(id, distance) {
+    const { ids, distances } = this;
+    let i = ids.length;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (distances[parent] <= distance) break;
+      ids[i] = ids[parent];
+      distances[i] = distances[parent];
+      i = parent;
     }
+    ids[i] = id;
+    distances[i] = distance;
   }
+
   pop() {
-    const top = this.heap[0];
-    const last = this.heap.pop();
-    if (this.heap.length > 0) {
-      this.heap[0] = last;
-      let idx = 0;
-      const len = this.heap.length;
-      while (true) {
-        let smallest = idx;
-        const left = idx * 2 + 1;
-        const right = idx * 2 + 2;
-        if (left < len && this.heap[left].dist < this.heap[smallest].dist) smallest = left;
-        if (right < len && this.heap[right].dist < this.heap[smallest].dist) smallest = right;
-        if (smallest === idx) break;
-        [this.heap[idx], this.heap[smallest]] = [this.heap[smallest], this.heap[idx]];
-        idx = smallest;
+    const { ids, distances } = this;
+    const top = ids[0];
+    const last = ids.pop();
+    const distance = distances.pop();
+    if (ids.length) {
+      let i = 0;
+      while (2 * i + 1 < ids.length) {
+        let child = 2 * i + 1;
+        if (child + 1 < ids.length && distances[child + 1] < distances[child]) child++;
+        if (distance <= distances[child]) break;
+        ids[i] = ids[child];
+        distances[i] = distances[child];
+        i = child;
       }
+      ids[i] = last;
+      distances[i] = distance;
     }
     return top;
   }
@@ -62,10 +69,26 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
   const { findRoadPath } = createRoadRouter(graph);
   const vertices = graph.marnet.vertices;
   const edges = graph.marnet.edges;
-  const adjacency = Array.from({ length: vertices.length }, () => []);
+  // Pack the undirected adjacency in input order, keeping geometry off the hot path.
+  const offsets = new Uint32Array(vertices.length + 1);
+  for (const { u, v } of edges) {
+    offsets[u + 1]++;
+    offsets[v + 1]++;
+  }
+  for (let i = 1; i < offsets.length; i++) offsets[i] += offsets[i - 1];
+  const cursor = offsets.slice();
+  const targets = new Uint32Array(edges.length * 2);
+  const edgeIds = new Uint32Array(targets.length);
+  const lengths = new Float64Array(targets.length);
+  const passageIds = new Array(targets.length);
   for (const edge of edges) {
-    adjacency[edge.u].push({ to: edge.v, edgeId: edge.id, reverse: false });
-    adjacency[edge.v].push({ to: edge.u, edgeId: edge.id, reverse: true });
+    const f = cursor[edge.u]++;
+    const r = cursor[edge.v]++;
+    targets[f] = edge.v;
+    targets[r] = edge.u;
+    edgeIds[f] = edgeIds[r] = edge.id;
+    lengths[f] = lengths[r] = edge.distanceKm;
+    passageIds[f] = passageIds[r] = edge.passage;
   }
 
   const chokepointById = new Map(
@@ -83,42 +106,53 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
   );
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
 
-  function shortestVertexPath(startV, endV, blockedPassages = new Set(), penaltyEdges = null) {
+  // Multiple destination ports share the same single-source Dijkstra search.
+  // Keep only graph-level predecessors and frontier, never route metrics or geometry.
+  const searches = new Map();
+  function searchFrom(startV, blockedPassages) {
+    const key = JSON.stringify([startV, [...blockedPassages].sort()]);
+    let state = searches.get(key);
+    if (state) {
+      searches.delete(key);
+    } else {
+      const n = vertices.length;
+      state = {
+        dist: new Float64Array(n).fill(Infinity),
+        prevVertex: new Int32Array(n).fill(-1),
+        prevEdge: new Int32Array(n).fill(-1),
+        visited: new Uint8Array(n),
+        heap: new MinHeap(),
+      };
+      state.dist[startV] = 0;
+      state.heap.push(startV, 0);
+    }
+    searches.set(key, state);
+    if (searches.size > 96) searches.delete(searches.keys().next().value);
+    return state;
+  }
+
+  function shortestVertexPath(startV, endV, blockedPassages) {
     if (startV === endV) {
       const v = vertices[startV];
       return { distanceKm: 0, edgeIds: [], passages: [], coords: [[v.lon, v.lat]] };
     }
-
-    const n = vertices.length;
-    const dist = new Float64Array(n).fill(Infinity);
-    const prevVertex = new Int32Array(n).fill(-1);
-    const prevEdge = new Int32Array(n).fill(-1);
-    const prevDir = new Uint8Array(n); // 0 = forward (u->v), 1 = reverse (v->u)
-    const visited = new Uint8Array(n);
-
-    dist[startV] = 0;
-    const heap = new MinHeap();
-    heap.push({ v: startV, dist: 0 });
-
-    while (heap.size > 0) {
-      const { v: u, dist: d } = heap.pop();
+    const { dist, prevVertex, prevEdge, visited, heap } = searchFrom(startV, blockedPassages);
+    // Relax the destination's outgoing edges too, so the next query can resume.
+    while (!visited[endV] && heap.size > 0) {
+      const d = heap.distances[0];
+      const u = heap.pop();
       if (visited[u]) continue;
       visited[u] = 1;
-      if (u === endV) break;
 
-      for (const adj of adjacency[u]) {
-        if (visited[adj.to]) continue;
-        const edge = edges[adj.edgeId];
-        if (edge.passage && blockedPassages.has(edge.passage)) continue;
-
-        const penalty = penaltyEdges?.get(edge.id) ?? 1;
-        const nextDist = d + edge.distanceKm * penalty;
-        if (nextDist < dist[adj.to]) {
-          dist[adj.to] = nextDist;
-          prevVertex[adj.to] = u;
-          prevEdge[adj.to] = adj.edgeId;
-          prevDir[adj.to] = adj.reverse ? 1 : 0;
-          heap.push({ v: adj.to, dist: nextDist });
+      for (let i = offsets[u]; i < offsets[u + 1]; i++) {
+        const v = targets[i];
+        if (visited[v] || (passageIds[i] && blockedPassages.has(passageIds[i]))) continue;
+        const nextDist = d + lengths[i];
+        if (nextDist < dist[v]) {
+          dist[v] = nextDist;
+          prevVertex[v] = u;
+          prevEdge[v] = edgeIds[i];
+          heap.push(v, nextDist);
         }
       }
     }
@@ -130,7 +164,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
     while (curr !== startV) {
       const eId = prevEdge[curr];
       if (eId === -1) return null;
-      edgeSteps.push({ edgeId: eId, reverse: prevDir[curr] === 1 });
+      edgeSteps.push({ edgeId: eId, reverse: edges[eId].u === curr });
       curr = prevVertex[curr];
     }
     edgeSteps.reverse();
@@ -183,11 +217,12 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
     const prev = new Map();
     const visited = new Set();
     const heap = new MinHeap();
-    heap.push({ v: startNode.id, dist: 0 });
+    heap.push(startNode.id, 0);
     const reached = [];
 
     while (heap.size > 0) {
-      const { v: u, dist: d } = heap.pop();
+      const d = heap.distances[0];
+      const u = heap.pop();
       if (visited.has(u)) continue;
       visited.add(u);
       const uNode = nodeById.get(u);
@@ -207,7 +242,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
         if (nd <= maxCorridorKm && nd < (dist.get(edge.to) ?? Infinity)) {
           dist.set(edge.to, nd);
           prev.set(edge.to, { from: u, edge });
-          heap.push({ v: edge.to, dist: nd });
+          heap.push(edge.to, nd);
         }
       }
     }

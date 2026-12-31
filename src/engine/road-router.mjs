@@ -115,46 +115,9 @@ export function createRoadRouter(graph) {
   let currentStamp = 0;
   const heap = new MinHeap();
 
-  function findRoadPath(fromNode, toNode, { maxRoadKm = 6500, includeGeometry = false, avoidSet, blocksCountryPath } = {}) {
-    if (!fromNode || !toNode) return null;
-    const startSnap =
-      fromNode.roadVertexId != null
-        ? { id: fromNode.roadVertexId, snapKm: fromNode.roadSnapKm ?? 0 }
-        : snapPoint(fromNode.lon, fromNode.lat, 90);
-    const endSnap =
-      toNode.roadVertexId != null
-        ? { id: toNode.roadVertexId, snapKm: toNode.roadSnapKm ?? 0 }
-        : snapPoint(toNode.lon, toNode.lat, 90);
-
-    if (!startSnap || !endSnap) return null;
-    const u0 = startSnap.id;
-    const v0 = endSnap.id;
-    if (blocksCountryPath && [
-      [[fromNode.lon, fromNode.lat], [vertices[u0].lon, vertices[u0].lat]],
-      [[vertices[v0].lon, vertices[v0].lat], [toNode.lon, toNode.lat]],
-    ].some(blocksCountryPath)) return null;
+  const paths = new Map();
+  function traverse(u0, v0, maxRoadKm, blockedVertices, blocksCountryPath, avoidSet) {
     const blockedEdges = new Map();
-    const blockedVertices = new Set();
-    for (const id of avoidSet ?? []) {
-      const vertex = borderById.get(id);
-      if (vertex != null) blockedVertices.add(vertex);
-    }
-
-    if (vertices[u0]?.comp !== vertices[v0]?.comp) return null;
-
-    if (u0 === v0) {
-      const dist = +(startSnap.snapKm * 1.2 + endSnap.snapKm * 1.2).toFixed(1);
-      if (dist > maxRoadKm) return null;
-      const border = borderPenalty(fromNode.country, toNode.country);
-      return {
-        distanceKm: dist,
-        border,
-        coords: includeGeometry
-          ? [[fromNode.lon, fromNode.lat], [vertices[u0].lon, vertices[u0].lat], [toNode.lon, toNode.lat]]
-          : null,
-      };
-    }
-
     currentStamp++;
     if (currentStamp >= 0xffffffff) {
       closedStamp.fill(0);
@@ -228,6 +191,61 @@ export function createRoadRouter(graph) {
     }
     steps.reverse();
     viaNodes.reverse();
+    return { steps, viaNodes };
+  }
+
+  function findRoadPath(fromNode, toNode, { maxRoadKm = 6500, includeGeometry = false, avoidSet, blocksCountryPath } = {}) {
+    if (!fromNode || !toNode) return null;
+    const startSnap =
+      fromNode.roadVertexId != null
+        ? { id: fromNode.roadVertexId, snapKm: fromNode.roadSnapKm ?? 0 }
+        : snapPoint(fromNode.lon, fromNode.lat, 90);
+    const endSnap =
+      toNode.roadVertexId != null
+        ? { id: toNode.roadVertexId, snapKm: toNode.roadSnapKm ?? 0 }
+        : snapPoint(toNode.lon, toNode.lat, 90);
+
+    if (!startSnap || !endSnap) return null;
+    const u0 = startSnap.id;
+    const v0 = endSnap.id;
+    if (blocksCountryPath && [
+      [[fromNode.lon, fromNode.lat], [vertices[u0].lon, vertices[u0].lat]],
+      [[vertices[v0].lon, vertices[v0].lat], [toNode.lon, toNode.lat]],
+    ].some(blocksCountryPath)) return null;
+    const blockedVertices = new Set();
+    for (const id of avoidSet ?? []) {
+      const vertex = borderById.get(id);
+      if (vertex != null) blockedVertices.add(vertex);
+    }
+
+    if (vertices[u0]?.comp !== vertices[v0]?.comp) return null;
+
+    if (u0 === v0) {
+      const dist = +(startSnap.snapKm * 1.2 + endSnap.snapKm * 1.2).toFixed(1);
+      if (dist > maxRoadKm) return null;
+      const border = borderPenalty(fromNode.country, toNode.country);
+      return {
+        distanceKm: dist,
+        border,
+        coords: includeGeometry
+          ? [[fromNode.lon, fromNode.lat], [vertices[u0].lon, vertices[u0].lat], [toNode.lon, toNode.lat]]
+          : null,
+      };
+    }
+
+    // Only share the road graph traversal. Recompute snapping, borders, costs
+    // and geometry per call. Country masks and border closures bypass this cache.
+    const key = blocksCountryPath || blockedVertices.size ? null : [u0, v0, maxRoadKm].join('/');
+    let path = key === null ? undefined : paths.get(key);
+    if (path === undefined) {
+      path = traverse(u0, v0, maxRoadKm, blockedVertices, blocksCountryPath, avoidSet);
+      if (key !== null) {
+        paths.set(key, path);
+        if (paths.size > 1024) paths.delete(paths.keys().next().value);
+      }
+    }
+    if (!path) return null;
+    const { steps, viaNodes } = path;
 
     let roadDistanceKm = 0;
     const roadCoords = [];
@@ -271,7 +289,7 @@ export function createRoadRouter(graph) {
       coords = decimateCoords(full, 90);
     }
 
-    return { distanceKm: totalKm, border, coords, viaNodes };
+    return { distanceKm: totalKm, border, coords, viaNodes: [...viaNodes] };
   }
 
   return { findRoadPath };
