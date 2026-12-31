@@ -20,11 +20,11 @@ HTTP 服务启动时加载 [config/gateways.json](../config/gateways.json)，也
 
 接驳范围按直线距离预筛，实际分段交给原求解器。起点集货和近端配送使用 accessKm，启用 road 后可使用 deliveryKm 的远端配送。空运或铁路到达后可以在同国 transferKm 内公路接港，再经海运送达，允许一段同国 coastalKm 内的沿海支线。铁路起运允许同国邻近城市接驳。海运可选额外分拨城市，距候选机场 50 km 内、距终点不超过 distributionKm。海空仍使用原有海空求解器并核对所选机场与港口。
 
-运输方式按请求启用。组合搜索要求选中对应干线方式，跨方式换装还需选中 road。比如 air + road + sea 可生成空陆海陆。每段采用原模型评分，按 via 规则累计跨段换装时间和成本。先拒绝重复物理节点，再按干线组合分别保留时间与成本的非支配解。同一组合下，另一个方案两项都不差且至少一项更好时才按劣势淘汰。相同路径与评分另做去重。保留解按组合和主方式轮换返回，受 maxRoutes 限制。
+运输方式按请求启用。组合搜索要求选中对应干线方式，跨方式换装还需选中 road。比如 air + road + sea 可生成空陆海陆。每段采用原模型评分，按 via 规则累计跨段换装时间和成本。先拒绝重复物理节点，再按干线组合分别保留时间与成本的非支配解。同一组合下，另一个方案两项都不差且至少一项更好时才按劣势淘汰。相同路径与评分另做去重。按运输组合轮换返回，每个组合先取最快、最低成本两端，再补其他前沿方案。maxRoutes 过小时只能返回其中一部分。
 
 - `mode` 兼容原主干分类，`gatewayChain` 区分 sea、air、air-sea、rail-sea，`gatewayPath` 为所选分段边界。完整站点、路线与换装信息见 nodeSequence、legs、transfers。纯陆路和原有 sea-air 不属于新增组合统计。
 - `gatewayStats` 给出 segments、cacheHits、generated、loops、dominated（含去重）、frontier 和 truncated。compare 分 baseline 和 disrupted。每次查询最多尝试 maxSegments 个不同分段键，最多评价 maxCandidates 个组合。若 truncated 为真，结果可能受枚举顺序影响。cacheEntries 限制跨请求分段缓存条目数。
-- 分段沿用原搜索剪枝，每段最多取 24 个结果。搜索只覆盖上述换装结构。没有验证实时航班、库存、通关、合约运力或几何折返。任务要求强制分拨时，使用显式 via 并另行核对运输组合。
+- 分段沿用原搜索剪枝，每段最多取 24 个结果。搜索只覆盖上述换装结构。没有验证实时航班、库存、通关、合约运力或几何折返。任务要求强制分拨时，使用 via 指定中转点，配合 segmentModes 指定各段主运输方式。
 
 ## 回归与性能
 

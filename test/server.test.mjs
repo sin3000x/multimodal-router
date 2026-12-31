@@ -370,3 +370,33 @@ test('HTTP model catalog, temporary overrides, canonical cache keys and validati
     assert.equal((await post(invalid)).status, 400, JSON.stringify(invalid));
   }
 });
+
+test('HTTP segment modes are ordered, checked and cached separately from automatic via routes', async t => {
+  const service = await createRouterService({ dbPath: ':memory:' });
+  await new Promise(resolve => service.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => service.close());
+  const post = async (query, path = 'routes') => {
+    const response = await fetch('http://127.0.0.1:' + service.server.address().port + '/v1/' + path, {
+      method: 'POST', body: JSON.stringify(query),
+    });
+    return { status: response.status, ...await response.json() };
+  };
+  const query = { from: 'CNSNZ', via: ['TRMER'], to: 'AEDXB', modes: ['sea', 'road'] };
+  const fixed = { ...query, segmentModes: ['sea', 'road'] };
+  const auto = await post(query);
+  const constrained = await post(fixed);
+  assert.notEqual(auto.meta.cache.key, constrained.meta.cache.key);
+  assert(constrained.routes.length);
+  assert(constrained.routes.every(r => r.segments.map(s => s.mode).join() === 'sea,road'));
+  const comparison = await post(fixed, 'routes/compare');
+  assert.deepEqual(comparison.viaRoutes, constrained.routes);
+  assert.equal((await post(fixed)).meta.cache.hit, true);
+  assert.equal((await post({ ...fixed, via: [] })).status, 400);
+  assert.equal((await post({ ...fixed, segmentModes: ['sea'] })).status, 400);
+  assert.equal((await post({ ...fixed, segmentModes: ['air', 'road'] })).status, 400);
+  assert.equal((await post({ ...fixed, avoid: ['UNKNOWN_STOP'] })).status, 400);
+  const a = await post({ from: '114.061,22.541', to: 'AEDXB', modes: ['air'] });
+  const b = await post({ from: '114.064,22.544', to: 'AEDXB', modes: ['air'] });
+  assert.notEqual(a.meta.cache.key, b.meta.cache.key);
+  assert.equal(b.origin.lat, 22.544);
+});

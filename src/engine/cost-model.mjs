@@ -148,6 +148,26 @@ export function estimateLegMetrics(
   };
 }
 
+// Preserve the information needed to reprice a solved path without searching it again.
+export function pricedLegs(legs, options) {
+  return legs.map((leg, i) => {
+    const opt = options[i] ?? {};
+    return {
+      ...leg, segmentIndex: 0,
+      ...(leg.mode === 'road' && { borderTypes: opt.borderTypes ?? [] }),
+      ...(opt.isTechStop && { isTechStop: true }),
+      ...(opt.isSeaAirTransfer && { isSeaAirTransfer: true }),
+    };
+  });
+}
+
+export function legPricing(leg, countryOf) {
+  if (leg.mode !== 'road') return { isTechStop: leg.isTechStop };
+  const borderTypes = leg.borderTypes ?? borderPenalty(countryOf(leg.from), countryOf(leg.to)).types;
+  const total = field => borderTypes.reduce((sum, type) => sum + current.border[type][field], 0);
+  return { borderTypes, borderDays: total('days'), borderCost: total('cost'), isSeaAirTransfer: leg.isSeaAirTransfer };
+}
+
 export function scoreRoute(_primaryMode, legs, { legOptions = [] } = {}) {
   const details = [];
   let totalDist = 0;

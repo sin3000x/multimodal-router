@@ -6,7 +6,7 @@ import {
   pointInBox,
   pointInCompiledRings,
 } from './geo.mjs';
-import { borderPenalty, scoreRoute } from './cost-model.mjs';
+import { borderPenalty, pricedLegs, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 
 const USER_AIRSPACE_DETOUR = '空域绕飞（估算）';
@@ -290,7 +290,7 @@ export function createAirRouter(graph) {
       }),
       chokepoints,
       nodeSequence,
-      legs,
+      legs: pricedLegs(legs, legOptions),
       metrics,
       signature,
     };

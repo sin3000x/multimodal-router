@@ -1,6 +1,6 @@
 import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
-import { borderPenalty, scoreRoute } from './cost-model.mjs';
+import { borderPenalty, pricedLegs, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 import { createRoadRouter } from './road-router.mjs';
 
@@ -152,7 +152,7 @@ export function createLandRouter(graph) {
       destGateway: { id: destNode.id, name: destNode.name_zh || destNode.name_en, code: destNode.code ?? null },
       chokepoints,
       nodeSequence,
-      legs,
+      legs: pricedLegs(legs, legOptions),
       metrics,
       signature,
     };
@@ -278,7 +278,7 @@ export function createLandRouter(graph) {
           destGateway: { id: destNode.id, name: destNode.name_zh || destNode.name_en, code: destNode.code ?? null },
           chokepoints: [],
           nodeSequence: [originNode.id, ...(roadPath.viaNodes ?? []), destNode.id],
-          legs,
+          legs: pricedLegs(legs, legOptions),
           metrics,
           signature: sig,
         });

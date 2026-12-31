@@ -107,3 +107,40 @@ test('no business lists selects only major airports and ports, retaining explici
     }
   }
 });
+
+test('Studio can reprice the returned legs and see both extremes of every gateway chain', async () => {
+  const { scoreItinerary } = await import('../src/engine/via-router.mjs');
+  const { airports, ports, ...policy } = gateways;
+  const front = [];
+  const rr = createRouter(graph, { gateways: policy, onCandidate(stage, entry) {
+    if (stage === 'frontier') front.push(entry);
+  } });
+  const params = { 'mode.road.baseCost': 0.8, 'transfer.dwellDays': 1.1 };
+  const { routes } = rr.findRoutes({ ...query, params });
+  assert(front.length > routes.length);
+  for (const [chain, candidates] of Object.entries(Object.groupBy(front, item => item.chain))) {
+    const matches = routes.filter(route => route.gatewayChain === chain);
+    assert.equal(Math.min(...matches.map(r => r.metrics.costIndex)), Math.min(...candidates.map(x => x.cost)));
+    assert.equal(Math.min(...matches.map(r => r.metrics.transitDays)), Math.min(...candidates.map(x => x.days)));
+  }
+  for (const route of routes) {
+    const priced = scoreItinerary(JSON.parse(JSON.stringify(route.legs)), id => rr.resolveNode(id)?.country, params);
+    for (const key of ['distanceKm', 'transitDays', 'costIndex', 'transferCount']) {
+      assert.equal(priced[key], route.metrics[key], route.signature);
+    }
+  }
+});
+
+test('comparison uses minimum days, carries air detours and identifies country exposure', () => {
+  const result = router.compareDisruption({ ...query, avoid: ['AS_MIDEAST'] });
+  assert.equal(result.impactSummary.bestAlternativeDays,
+    Math.min(...[...result.alternatives, ...result.landSubstitutions].map(r => r.metrics.transitDays)));
+  const estimated = result.alternatives.filter(r => r.legs.some(l => l.detourEstimated));
+  assert(estimated.length && estimated.every(r => r.detourEstimated && r.detouredAround.includes('AS_MIDEAST')));
+  const country = router.compareDisruption({ ...query, modes: ['air'], avoid: ['country:AE'] });
+  assert(country.baseline.length > 0);
+  assert.deepEqual(country.affected, country.baseline);
+  assert.equal(country.alternatives.length, 0);
+  assert.equal(country.impactSummary.bestAlternativeDays, null);
+  assert(country.baseline.every(r => r.legs.every(l => !l.geometry)));
+});

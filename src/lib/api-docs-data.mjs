@@ -33,7 +33,7 @@ const ROUTE_COMMON_PARAMS = [
     type: 'string[] | string',
     required: false,
     defaultValue: '[]',
-    desc: '需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。避让机场、机场所在国家或覆盖机场的空域会筛掉相关空运航段。GET 请求可用英文逗号分隔。',
+    desc: '需避让的节点、国家、咽喉或空域 ID 列表，未知 ID 返回 400（如 ["NLRTM", "CP_SUEZ", "AS_RUSSIA"]）。避让机场、机场所在国家或覆盖机场的空域会筛掉相关空运航段。GET 请求可用英文逗号分隔。',
   },
   {
     name: 'maxRoutes',
@@ -51,7 +51,7 @@ const ROUTE_COMMON_PARAMS = [
   },
   {
     name: 'params', type: 'object', required: false, defaultValue: '{}',
-    desc: '本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界或可靠度下限高于上限返回 400。',
+    desc: '本次请求的评分参数，如 {"mode.sea.speedKmh":25}。GET 用 URL 编码的 JSON 对象。比较接口对基线、绕行和途经方案统一生效。未知键、只读键、非数字、越界返回 400。',
   },
 ];
 
@@ -60,7 +60,15 @@ const VIA_PARAM = {
   type: 'string | object | (string | object)[]',
   required: false,
   defaultValue: '[]',
-  desc: '按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。全程每段均使用同一组 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。',
+  desc: '按顺序指定中转点，解析规则同 from，未知节点返回 400。POST 可传单个节点或数组。GET 可用逗号分隔节点 ID，也可重复传 via。坐标可在 POST 数组中单独作为一项，或在 GET 中单独使用一个 via 参数。默认各段按 modes 独立选路，并应用相同 avoid。传入国家代码时，via 的公路和铁路分段避开该国陆路范围。',
+};
+
+const SEGMENT_MODES = {
+  name: 'segmentModes',
+  type: 'string[] | string',
+  required: false,
+  defaultValue: '—',
+  desc: '配合 via 使用，每段一个已启用的主运输方式，顺序与行程一致。例：via=["TRMER"]，segmentModes=["sea","road"]。GET 用逗号分隔。compare 仅对 viaRoutes 生效。',
 };
 
 export const API_ENDPOINTS = [
@@ -73,21 +81,22 @@ export const API_ENDPOINTS = [
     title: '路径计算',
     summary: '根据起终点、运输方式和避让条件，计算多式联运候选路径与时效/里程/成本指标。',
     note: '可用 `/v1/routes?from=CNSZX&via=TRMER&to=AEDXB&avoid=CP_HORMUZ` 计算经梅尔辛的方案。若某段无满足条件的路径，整条途经方案为空。',
-    params: [...ROUTE_COMMON_PARAMS, VIA_PARAM],
+    params: [...ROUTE_COMMON_PARAMS, VIA_PARAM, SEGMENT_MODES],
     responseFields: [
       { name: 'graphVersion', type: 'string', desc: '当前编译图谱的确定性 SHA-256 指纹版本。' },
       { name: 'origin / destination', type: 'object', desc: '归一化后的起终点信息（含 id、type、code、codeStandard、name_zh、name_en、lon、lat）。' },
       { name: 'straightLineKm', type: 'number', desc: '起终点间大圆直线距离（公里）。' },
       { name: 'avoid', type: 'string[]', desc: '本次生效的避让 ID 列表。' },
       { name: 'via', type: 'string[]', desc: '指定中转时返回，按请求顺序列出归一化节点 ID。' },
+      { name: 'gatewayStats', type: 'object', desc: '组合搜索的候选统计及预算截断标志。gatewayChain 表示各路线的干线组合，gatewayPath 表示分段边界。' },
       { name: 'countsByMode', type: 'object', desc: '各运输方式命中的候选路径数量。指定 via 时还包含实际拼接出的运输组合。' },
       { name: 'routes[]', type: 'object[]', desc: '候选路径列表，每条含 routeId、mode、modeLabel、likelihood、originGateway、destGateway、可选 viaHub / detourReason / detourEstimated / detouredAround、chokepoints[]、nodeSequence[]、waypoints[]、legs[]（各分段含独立 leg.mode 供地图按分段着色）、metrics（含 distanceKm、transitDays、costIndex、transferCount（仅统计非短驳主干段中转次数，起终点 drayage 不计入中转））、signature。' },
       { name: 'routes[].legs[]（空运）', type: 'object[]', desc: 'passages 按飞行方向列出名义大圆首次命中的暴露空域。用于绕行估算的空域见 detouredAround，且从 passages 和路线 chokepoints 中移除。detourEstimated 为 true 时，geometry 仍是名义大圆，distanceKm 已含各空域绕行系数的加法叠加。' },
       { name: 'routes[].segments / transfers', type: 'object[]', desc: '指定 via 时返回各段的 from、to、mode、metrics、legs，以及换装点、前后运输方式和换装参数。总时效和成本为各段与换装之和。组合 mode 按运输顺序命名，如 sea-land，公路和铁路的具体方式见 segments[].mode。' },
-      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。' },
+      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。组合方案另含分段舍入差 roundingDays 和换装腿。' },
       { name: 'meta.modelVersion', type: 'string', desc: '评分与寻路参数版本。' },
       { name: 'meta.overrides', type: 'object', desc: '实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。' },
-      { name: 'meta.cache', type: 'object', desc: '缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / miss）、key（SHA-256 缓存键）。' },
+      { name: 'meta.cache', type: 'object', desc: '缓存命中信息：hit（布尔）、layer（memory / sqlite / inflight / compute）、key（SHA-256 缓存键）。' },
     ],
     responseSample: {
       graphVersion: '9f3c...',
@@ -127,22 +136,22 @@ export const API_ENDPOINTS = [
         type: 'string[] | string',
         required: false,
         defaultValue: '[]',
-        desc: '需避让的节点、国家、咽喉或空域 ID 列表（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算。空运使用与路径计算相同的避让规则。',
+        desc: '需避让的节点、国家、咽喉或空域 ID 列表，未知 ID 返回 400（如 ["NLRTM", "CP_SUEZ"]）。基线组按空列表计算，绕行组按此列表计算。空运使用与路径计算相同的避让规则。',
       },
       ...ROUTE_COMMON_PARAMS.slice(4),
-      VIA_PARAM,
+      VIA_PARAM, SEGMENT_MODES,
     ],
     responseFields: [
       { name: 'graphVersion', type: 'string', desc: '当前图谱版本。' },
       { name: 'origin / destination', type: 'object', desc: '归一化后的起终点对象。' },
       { name: 'avoid', type: 'string[]', desc: '去重后的生效避让 ID 列表。' },
       { name: 'baseline[]', type: 'object[]', desc: '无阻断情况下的基线路径列表（按 maxRoutes 截断）。' },
-      { name: 'affected[]', type: 'object[]', desc: '基线路径中经由避让节点、咽喉或空域（含耦合通道）的受影响路径。' },
-      { name: 'alternatives[]', type: 'object[]', desc: '绕行后的海运/空运备选方案，附加 deltaDays（天数变化）与 costMultiplier（成本倍率）。' },
+      { name: 'affected[]', type: 'object[]', desc: '基线路径中经由避让节点、国家、咽喉或空域（含耦合通道）的受影响路径。' },
+      { name: 'alternatives[]', type: 'object[]', desc: '绕行后的海运、空运和联运方案，附加 deltaDays（天数变化）与 costMultiplier（成本倍率）。' },
       { name: 'landSubstitutions[]', type: 'object[]', desc: '铁路/公路等陆路替代方案，同样附加 deltaDays 与 costMultiplier。' },
       { name: 'via / viaRoutes[]', type: 'string[] / object[]', desc: '指定 via 时返回归一化的中转点和按避让条件计算的途经方案，供与 alternatives、landSubstitutions 并列对比。' },
-      { name: 'impactSummary', type: 'object', desc: '影响汇总：affectedBaselineRoutes、totalBaselineRoutes、seaCutOff、seaDetoured、survivingSeaCount、bestAlternativeDays、bestLandDays。' },
-      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。途经方案另含分段舍入差 roundingDays 和换装腿。' },
+      { name: 'impactSummary', type: 'object', desc: '影响汇总：affectedBaselineRoutes、totalBaselineRoutes、seaCutOff、seaDetoured、survivingSeaCount、bestAlternativeDays（返回的自动替代方案含陆路的最短天数）、bestLandDays（陆路最短天数）。' },
+      { name: 'metrics.breakdown', type: 'object', desc: '每条路线含 legs[]。每腿含 from、to、mode、kind、distanceKm、days[]、cost[] 和 subtotal。条目含 label、value、expr、params。组合方案另含分段舍入差 roundingDays 和换装腿。' },
       { name: 'meta.modelVersion', type: 'string', desc: '评分与寻路参数版本。' },
       { name: 'meta.overrides', type: 'object', desc: '实际覆盖的参数，省略与默认值相同的项，按键排序后参与缓存。' },
       { name: 'meta.cache', type: 'object', desc: '缓存命中信息。' },
@@ -163,7 +172,7 @@ export const API_ENDPOINTS = [
         bestAlternativeDays: 38.6,
         bestLandDays: 20.0,
       },
-      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: false, layer: 'miss', key: 'a41d...' } },
+      meta: { modelVersion: '2026.12-params-2', overrides: {}, cache: { hit: false, layer: 'compute', key: 'a41d...' } },
     },
   },
   {
@@ -494,11 +503,13 @@ export function buildRequestSpec(endpoint, state = {}, origin = 'http://127.0.0.
       body = { from, to, modes, avoid, maxRoutes, includeGeometry };
       if (route.params) body.params = route.params;
       if (via.length) body.via = route.via;
+      if (route.segmentModes) body.segmentModes = route.segmentModes;
     } else {
       if (route.params) url.searchParams.set('params', JSON.stringify(route.params));
       url.searchParams.set('from', from);
       url.searchParams.set('to', to);
       url.searchParams.set('modes', modes.join(','));
+      if (route.segmentModes) url.searchParams.set('segmentModes', route.segmentModes.join(','));
       if (avoid.length) url.searchParams.set('avoid', avoid.join(','));
       for (const node of via) {
         url.searchParams.append('via', typeof node === 'object' ? `${node.lon},${node.lat}` : node);
@@ -508,7 +519,7 @@ export function buildRequestSpec(endpoint, state = {}, origin = 'http://127.0.0.
     }
   } else if (endpoint.id === 'precompute') {
     body = {
-      pairs: [{ from, to, ...(via.length && { via: route.via }) }],
+      pairs: [{ from, to, ...(via.length && { via: route.via, ...(route.segmentModes && { segmentModes: route.segmentModes }) }) }],
       avoidScenarios: avoid.length ? [[], avoid] : [[]],
       modes,
       maxRoutes,

@@ -1,6 +1,6 @@
 import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
-import { borderPenalty, scoreRoute } from './cost-model.mjs';
+import { borderPenalty, pricedLegs, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 import { createRoadRouter } from './road-router.mjs';
 
@@ -613,7 +613,7 @@ export function createSeaRouter(graph, landConnectionsByNode = new Map(), portGr
       destGateway: { id: dg.port.id, name: dg.port.name_zh || dg.port.name_en, code: dg.port.code ?? null },
       chokepoints,
       nodeSequence,
-      legs,
+      legs: pricedLegs(legs, legOptions),
       metrics,
       signature,
     };

@@ -1,6 +1,6 @@
 import { SEARCH_PARAMS } from './params.mjs';
 import { haversineKm } from './geo.mjs';
-import { scoreRoute } from './cost-model.mjs';
+import { pricedLegs, scoreRoute } from './cost-model.mjs';
 import { crossesOpenSea } from './land-mask.mjs';
 
 // Substantial sea-leg thresholds: reject short feeder sea hops followed by long-haul air
@@ -126,15 +126,7 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
       };
 
       const legs = [...seaRoute.legs, transferLeg, ...airRoute.legs];
-      // Reuse per-leg scoring options from seaRoute and airRoute instead of {}.
-      // Overlap handling:
-      // 1. Hub drayage is NOT double-counted because routeSea targets `port` directly (dest drayage = 0)
-      //    and routeAir originates at `airport` directly (origin drayage = 0); transferLeg is the sole
-      //    port-to-airport drayage leg (with isSeaAirTransfer: true).
-      // 2. Hub fixed handling overlap: scoreRoute treats the first air trunk leg as isTransfer=true
-      //    (mainLegIndex > 0), switching its fixed handling from fixedDwellDays/baseCost (1.2d / 4.0)
-      //    to transferDwellDays/transferCost (0.6d / 2.5), a 0.6d / 1.5 cost reduction because
-      //    air-origin acceptance/build-up is already covered by the port-to-airport transfer.
+      // The port-to-airport leg pays the transfer charge once.
       const seaLegOptions = seaRoute.legOptions ?? seaRoute.legs.map(() => ({}));
       const airLegOptions = airRoute.legOptions ?? airRoute.legs.map(() => ({}));
       const legOptions = [
@@ -181,6 +173,8 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
       candidates.push({
         mode: 'sea-air',
         modeLabel: '海空联运',
+        ...(airRoute.detourEstimated && { detourEstimated: true, detouredAround: airRoute.detouredAround,
+          detourReason: airRoute.detourReason }),
         likelihood: 'alternative',
         originGateway: seaRoute.originGateway,
         destGateway: airRoute.destGateway,
@@ -191,7 +185,7 @@ export function createSeaAirRouter(graph, { routeSea, routeAir }) {
         },
         chokepoints,
         nodeSequence,
-        legs,
+        legs: pricedLegs(legs, legOptions),
         metrics,
         signature,
       });

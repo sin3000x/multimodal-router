@@ -138,8 +138,10 @@ export async function createRouterService({
       dest,
       params: {
         params: normalizeParamOverrides(raw.params),
-        from: origin.id,
-        to: dest.id,
+        from: origin.type === 'custom' ? origin : origin.id,
+        to: dest.type === 'custom' ? dest : dest.id,
+        segmentModes: raw.segmentModes === undefined ? undefined : typeof raw.segmentModes === 'string'
+          ? raw.segmentModes.split(',').map(mode => mode.trim()) : raw.segmentModes,
         via,
         modes: modes.length ? modes : ['sea', 'air', 'rail', 'road'],
         avoid,
@@ -358,6 +360,7 @@ export async function createRouterService({
               from: pair.from,
               to: pair.to,
               via: pair.via,
+              segmentModes: pair.segmentModes,
               modes: pair.modes ?? body.modes,
               avoid: pair.avoid ?? avoid,
               maxRoutes,

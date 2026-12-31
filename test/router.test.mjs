@@ -1067,3 +1067,14 @@ test('synchronous cost scopes restore nested and default parameters after errors
   });
   assert.equal(days(), 4.5);
 });
+
+test('country exclusions apply to surface access for both sea and air, with or without geometry', () => {
+  for (const includeGeometry of [true, false]) {
+    const query = { from: 'CNSNZ', to: 'NLAMS', modes: ['sea', 'air'], avoid: ['NL'], includeGeometry };
+    const comparison = router.compareDisruption(query);
+    assert(comparison.baseline.length > 0);
+    assert.equal(comparison.affected.length, comparison.baseline.length);
+    assert.deepEqual(comparison.alternatives, []);
+    assert.deepEqual(router.findRoutes(query).routes, []);
+  }
+});

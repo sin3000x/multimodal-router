@@ -6,15 +6,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { viaTokens } from '../engine/via-router.mjs';
 
 // Routing changes can invalidate cached results even when the graph is unchanged.
-const ROUTING_VERSION = 16;
+const ROUTING_VERSION = 17;
 
 function canonicalParams(params = {}) {
   const costParams = normalizeParamOverrides(params.params);
   const normList = (v) =>
     [...new Set((Array.isArray(v) ? v : String(v ?? '').split(',')).map((s) => s.trim()).filter(Boolean))].sort();
   return {
-    from: String(params.from ?? '').trim(),
-    to: String(params.to ?? '').trim(),
+    from: typeof params.from === 'string' ? params.from.trim() : params.from,
+    to: typeof params.to === 'string' ? params.to.trim() : params.to,
+    segmentModes: params.segmentModes,
     via: viaTokens(params.via).map((value) => typeof value === 'string' ? value.trim() : value),
     modes: normList(params.modes ?? ['sea', 'air', 'rail', 'road']),
     avoid: normList(params.avoid ?? []),

@@ -1,5 +1,5 @@
-import { SEARCH_PARAMS } from './params.mjs';
-import { transferBreakdown, transferProfile } from './cost-model.mjs';
+import { resolveCostParams, SEARCH_PARAMS } from './params.mjs';
+import { legPricing, scoreRoute, transferBreakdown, transferProfile, withCostParams } from './cost-model.mjs';
 
 export const COORDINATE_PATTERN = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
 
@@ -14,15 +14,18 @@ const SEGMENT_CANDIDATES_PER_MODE = SEARCH_PARAMS.viaSearch.segmentCandidatesPer
 const routeMode = (mode) => mode === 'road' || mode === 'rail' ? 'land' : mode;
 const compareOptions = (a, b) => a.days - b.days || a.cost - b.cost;
 
+function retainExtremes(sorted, limit, cost) {
+  if (sorted.length <= limit || limit < 2) return sorted.slice(0, limit);
+  const cheapest = sorted.reduce((a, b) => cost(a) <= cost(b) ? a : b);
+  return [...new Set([sorted[0], cheapest, ...sorted])].slice(0, limit);
+}
+
 function segmentCandidates(routes) {
-  const counts = new Map();
-  return routes.toSorted((a, b) =>
+  const sorted = routes.toSorted((a, b) =>
     a.metrics.transitDays - b.metrics.transitDays || a.metrics.costIndex - b.metrics.costIndex
-  ).filter((route) => {
-    const count = counts.get(route.mode) ?? 0;
-    counts.set(route.mode, count + 1);
-    return count < SEGMENT_CANDIDATES_PER_MODE;
-  });
+  );
+  return Object.values(Object.groupBy(sorted, route => route.mode)).flatMap(group =>
+    retainExtremes(group, SEGMENT_CANDIDATES_PER_MODE, r => r.metrics.costIndex));
 }
 
 export function appendSegment(option, route, from, to) {
@@ -69,7 +72,7 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
   for (let i = 1; i < points.length; i++) {
     const from = points[i - 1];
     const to = points[i];
-    const candidates = segmentCandidates(routeSegment(from, to).routes);
+    const candidates = segmentCandidates(routeSegment(from, to, i - 1).routes);
     const buckets = new Map();
     for (const option of options) {
       for (const route of candidates) {
@@ -81,7 +84,7 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
     }
     // Keep a bounded set of prefixes for long waypoint lists. The entry/exit
     // modes determine the next transfer and the outer modes preserve diversity.
-    options = [...buckets.values()].flatMap((bucket) => bucket.sort(compareOptions).slice(0, maxRoutes));
+    options = [...buckets.values()].flatMap((bucket) => retainExtremes(bucket.sort(compareOptions), maxRoutes, item => item.cost));
     if (!options.length) break;
   }
 
@@ -93,11 +96,52 @@ export function combineViaRoutes(points, routeSegment, maxRoutes, selectRoutes) 
   return { byMode, routes: selectRoutes(byMode, maxRoutes) };
 }
 
-export function assembleRoute(option, points) {
-  const { routes, segments, transfers } = option;
-  const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
+function itineraryMetrics(option, points) {
+  const { segments, transfers } = option;
   const sum = (key) => segments.reduce((total, segment) => total + segment.metrics[key], 0);
   const breakdown = viaBreakdown(option, points);
+  return {
+    distanceKm: +sum('distanceKm').toFixed(1),
+    transitDays: +option.days.toFixed(1),
+    costIndex: +option.cost.toFixed(2),
+    transferCount: sum('transferCount') + transfers.length,
+    breakdown,
+  };
+}
+
+// Catalog stops are explicit segment boundaries, just like via and gateway paths.
+// Consecutive flights on one trunk share the initial cargo handling charge.
+export function scoreItinerary(legs, countryOf, params) {
+  return withCostParams(resolveCostParams(params), () => {
+    if (!legs.length) return scoreRoute(null, []);
+    const points = [];
+    let option = null;
+    for (let i = 0; i < legs.length;) {
+      const { from, fromName, mode } = legs[i];
+      const start = i++;
+      const segment = legs[start].segmentIndex;
+      if (segment !== undefined) {
+        while (legs[i]?.segmentIndex === segment) i++;
+      } else {
+        while (mode === 'air' && legs[i]?.mode === 'air') i++;
+      }
+      const group = legs.slice(start, i);
+      const legOptions = group.map(leg => legPricing(leg, countryOf));
+      const metrics = scoreRoute(mode, group, { legOptions });
+      points.push({ id: from, name_zh: fromName });
+      option = appendSegment(option, { mode, metrics, legs: group }, from, group.at(-1).to);
+    }
+    return itineraryMetrics(option, points);
+  });
+}
+
+export function assembleRoute(option, points) {
+  const { routes, transfers } = option;
+  const segments = option.segments.map((segment, segmentIndex) => ({
+    ...segment, legs: segment.legs.map(leg => ({ ...leg, segmentIndex })),
+  }));
+  const detouredAround = [...new Set(routes.flatMap(route => route.detouredAround ?? []))];
+  const mode = segments.map((segment) => routeMode(segment.mode)).join('-');
   const joinPaths = (arrays, key) => arrays.reduce((path, part) => {
     const sharesBoundary = path.length && key(path.at(-1)) === key(part[0]);
     path.push(...(sharesBoundary ? part.slice(1) : part));
@@ -105,6 +149,8 @@ export function assembleRoute(option, points) {
   }, []);
   return {
     mode,
+    ...(detouredAround.length && { detourEstimated: true, detouredAround,
+      detourReason: routes.find(route => route.detourEstimated)?.detourReason }),
     modeLabel: segments.map((segment) => segment.modeLabel).join('+'),
     likelihood: routes.every((route) => route.likelihood === 'primary') ? 'primary' : 'alternative',
     originGateway: routes[0].originGateway,
@@ -119,13 +165,7 @@ export function assembleRoute(option, points) {
     legs: segments.flatMap((segment) => segment.legs),
     segments,
     transfers,
-    metrics: {
-      distanceKm: +sum('distanceKm').toFixed(1),
-      transitDays: +option.days.toFixed(1),
-      costIndex: +option.cost.toFixed(2),
-      transferCount: sum('transferCount') + transfers.length,
-      breakdown,
-    },
+    metrics: itineraryMetrics(option, points),
     signature: routes.map((route) => route.signature).join('|'),
   };
 }

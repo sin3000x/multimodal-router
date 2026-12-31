@@ -6,7 +6,7 @@
 
 构建期将多源公开数据与精选配置编译为版本化的单文件图谱 `var/compiled/graph.json`（含确定性 SHA-256 指纹 `graphVersion`）。仓库随附的基线图谱位于 `data/compiled/graph.json`。
 
-1. **海运航道图 (`marnet`)**：解析 `marnet_searoute.geojson`，切分交叉口并保留 13 个咽喉标识，形成全联通无向图（`6,704` 顶点 / `12,954` 边）。
+1. **海运航道图 (`marnet`)**：解析 `marnet_searoute.geojson`，切分交叉口并保留 13 个咽喉标识，形成全联通无向图（`6,706` 顶点 / `12,956` 边）。
 2. **港口三级分层 (`portTier: 1 | 2 | 3`)**：
    - **Tier 1**：全球远洋干线母港（如 `CNYTN`、`CNSHK`、`AEJEA`、`SAJED`、`SADMM`、`EGPSD`、`DJJIB`、`NLRTM`、`ZADUR`）。
    - **Tier 2**：区域枢纽及战略绕行港（如 `AEKLF`、`AEFJR`、`OMSOH`、`OMSLL`、`QAHMD`、`KEMBA`、`TZDAR`）。
@@ -18,7 +18,7 @@
 4. **全球航线与全货机网 (`airnet`)**：
    - 基于 `airline_routes.json`（按 IATA 三字码）并叠加欧亚/跨太平洋（经 `ANC`）/中东非全货机干线，生成 `28,323` 条航线边及各机场航线密度 `routeCount`。构建时按参考仓来源清单校验航线快照的 SHA-256，并在 `meta.airline_routes` 记录固定提交、SHA-256、来源日期与本地快照文件时间 `fetchedAt`。
 5. **精选陆铁走廊 (`landEdges`)**：
-   - 编译 `data/curated/rail-land-corridors.json` 中的 `83` 条战略铁路/公路/渡运走廊，支持 `viaCoords` 沿海与山区折线轨迹。
+   - 编译 `data/reference/topology/land-corridors.json` 中的 `83` 条战略铁路/公路/渡运走廊，支持 `viaCoords` 沿海与山区折线轨迹。
 
 ## 2. 分模态寻路引擎
 
@@ -47,26 +47,26 @@
 - **支配过滤（夹逼区间）与 Pareto 分级**：
   - 分别取纯空运、纯海运首条最优路线，要求 `time(纯空运) < time(sea-air) < time(纯海运)` 且 `cost(纯海运) < cost(sea-air) < cost(纯空运)`（纯海运或纯空运缺失时，对应一侧不限制）。
   - 按 `(transitDays, costIndex)` 计算 Pareto 前沿，前沿上的方案标 `primary`，被支配方案标 `alternative`。
-- **逐腿参数复用与重叠扣减**：`routeSea` 与 `routeAir` 通过不可枚举属性 `legOptions` 暴露逐腿评分参数，`routeSeaAir` 直接拼接并在港机换装段附加 `isSeaAirTransfer: true`。海段终点与空段起点均无多余短驳（港机短驳仅计一次），首段空运由 `scoreRoute` 记为 `isTransfer: true`（由起运固定处理切换为中转处理），相对“独立海段 + 换装段 + 独立空段”三段之和自动扣减 `air.fixedDwellDays - air.transferDwellDays = 0.6 天` 与 `air.baseCost - air.transferCost = 1.5 成本`。
+- **海空换装**：港机短驳按换装参数计一次。紧接着的首段空运只计里程和飞行时间，后续普通空运中转按换装参数计算。
 - **组合与避让**：仅支持最多 1 次海转空换乘（`routeSea(起点→换乘港)` + 港机短驳换装 + `routeAir(换乘机场→终点)`），完整尊重 `avoid` 避让条件并按枢纽去重。
-- **第二阶段预留**：空转海（`air-sea`）及海/空与铁路/公路的长途多式联运接驳暂未启用，后续可在 `sea-air-router.mjs` 基础上对称扩展反向换装方向与多模态组合器，复用 `scoreRoute` 的逐腿评分能力。
+
+### 2.5 组合搜索与指定路线
+
+[口岸策略](GATEWAYS.md)适用的城市对会分段搜索海运、空运、空海和铁海组合，各自保留时效与成本的 Pareto 前沿。Studio 在返回的候选中按时效或成本排序。预筛和返回数量会限制覆盖范围。
+
+指定 `via` 时按顺序独立求解各段，可用 `segmentModes` 限定每段主运输方式。短驳和铁路走廊内部的渡运仍可出现。任一段无解则整条路线无解。
 
 ## 3. 成本、时效与清关模型 (`src/engine/cost-model.mjs`)
 
 [模型参数表](PARAMETERS.md)由 `src/engine/params.mjs` 生成，以下数值均为默认值。各路由读取只读的 `SEARCH_PARAMS`。引擎入口校验扁平 `params` 并合并到默认评分树，`withCostParams` 在同步计算结束或抛错时恢复上层参数。比较请求的基线、避让与途经分段共享同一组参数。
 
-`metrics.breakdown.legs` 逐腿记录时间与成本表达式、参数键及小计。每腿时效和成本各保留两位小数，再汇总为一位小数的天数与两位小数的成本。可靠度按主模态基准减去干线中转、咽喉和额外损失，再限制到上下限。途经路线沿用各段已舍入的指标，换装独立列项，可靠度取分段最低分再扣换装损失。
+`metrics.breakdown.legs` 逐腿记录时间与成本表达式、参数键及小计。每腿时效和成本各保留两位小数，再汇总为一位小数的天数与两位小数的成本。组合路线按各段已舍入的指标求和，换装独立列项。
 
-- **港口分级滞留**：Tier 2 非本港海运段增加 `+0.55 天 / +0.45 成本`，Tier 3 支线港增加 `+1.0 天 / +0.8 成本`。
-- **异地集卡阶梯价**：超过 `60 km` 的异地备选港公路短驳提高后段单价并叠加 `+0.85 天` 调箱与山路缓冲。
-- **跨国境清关摩擦 (`borderPenalty`)**：
-  - 深港（`CN <-> HK`）：`+0.35 天 / +0.40 成本`
-  - 海合会内部（`GCC`）：`+0.65 天 / +0.85 成本`
-  - 常规跨国陆路口岸：`+1.15 天 / +1.45 成本`
-- **空运细节**：安克雷奇技术经停仅计 `0.18 天 / 0.9 成本`（远低于商业拆板中转 `0.6 天 / 2.5 成本`）；独飞航线叠加 `+0.3 天` 班期等待。空域绕行只通过调整后的航段里程影响飞行时长与每千公里成本。
+Studio 的目录预计算与浏览器调参共用 `via-router.mjs` 的 `scoreItinerary`。目录使用维护的停靠点和距离，连续航班按一次起运、多次中转处理。系统路线通过 `segmentIndex` 保留分段边界，附带过境类型、技术经停和海空换装标记，复算时沿用这些信息。目录缺少公路过境详情时按两端国家估算。相同城市对的目录与系统路线可能经过不同站点。
 
-## 4. 双层缓存与预计算 (`src/cache/route-cache.mjs` & `scripts/precompute.mjs`)
+- 技术经停只计飞行里程和时间。普通空运中转按换装参数计费。海空联运在港机短驳时收取换装费用。
+- 成本指数仅供横向比较。可用路线仍需业务确认班次、运力、清关和实际报价。
 
-- **版本绑定**：所有缓存键均由 `graphVersion + routingVersion + kind + 规范化参数` 生成 SHA-256，路由版本 14 隔离旧结果。仅在存在非默认覆盖时加入按键排序的 `costParams`。
-- **三级命中链**：L1 内存 LRU（默认 2,000 条）→ L2 SQLite 持久化（`var/route-cache.sqlite`）→ 并发 Single-Flight 去重。
-- **预计算快照**：`npm run precompute` 预热 87 条重点 OD × 5 个咽喉场景（共 1,218 条缓存记录），并输出 `var/compiled/precomputed.json`。
+## 4. 缓存与预热
+
+内存 LRU 与 SQLite 共用缓存键，区分图版本、路由版本、口岸配置、请求类型、参数覆盖及完整查询。坐标保留精度，中转点和分段方式保留顺序。使用 `POST /v1/precompute` 预热指定的 routes 查询。

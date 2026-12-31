@@ -8,7 +8,7 @@
 
 ## 数据来源
 
-- **MARNET 全球海运航道网** (`eurostat/searoute` / `genthalili/searoute-py` `marnet_searoute.geojson`)：4,109 条全球海上航段及 13 个咽喉标识（苏伊士、曼德、霍尔木兹、马六甲、巽他、好望角、直布罗陀、巴拿马等），编译时自动处理跨 180° 经线拼接与 T 型节点切分，形成全联通单连通分量（6,704 顶点 / 12,954 边）。
+- **MARNET 全球海运航道网** (`eurostat/searoute` / `genthalili/searoute-py` `marnet_searoute.geojson`)：4,109 条全球海上航段及 13 个咽喉标识（苏伊士、曼德、霍尔木兹、马六甲、巽他、好望角、直布罗陀、巴拿马等），编译时自动处理跨 180° 经线拼接与 T 型节点切分，形成全联通单连通分量（6,706 顶点 / 12,956 边）。
 - **全球港口位置表** (`ports.geojson`，含 UN/LOCODE)：与业务精选节点合并，按 `portTier`（Tier 1 远洋母港 / Tier 2 区域及绕行枢纽 / Tier 3 普通支线港）分级，并通过空间网格与陆地掩膜（`land-mask.mjs`）自动吸附至 MARNET 海运顶点，过滤隔海相望的无效短驳港口。
 - **OurAirports 全球机场库** (`airports.csv`，Public Domain) 与 **全球定期航线/全货机网** (`Jonty/airline-route-data` `airline_routes.json` + 全货机干线补充)：筛选具备定期航班的 `large_airport` / `medium_airport` 及主要货运枢纽，编译为 **28,323 条**航线边（`airnet`），支持真实 0/1/2 次中转、空域暴露标注、默认乌克兰禁飞区及用户避让空域的绕行里程估算与安克雷奇（`ANC`）技术经停。
 - **Natural Earth 1:10m 全球干线公路网** (`ne_10m_roads.geojson`)：过滤轮渡与在建路段，经微断头焊接（`<= 3.5 km`）与二度节点拓扑缩并后形成紧凑陆路图 `roadnet`（20,045 顶点 / 27,368 边），支持同大陆任意节点 A* 沿陆路自动绕行（如威海→大连环渤海公路）。
@@ -30,7 +30,7 @@
 
 ## 避免冗余重算（参考 WorldMonitor 模式）
 
-1. **版本化不可变图产物 (`graphVersion`)**：`build-graph.mjs` 为编译后的拓扑计算确定性 SHA-256 指纹，图谱不变则所有缓存永久有效；图谱升级自动清理旧版本缓存。
+1. **版本化不可变图产物 (`graphVersion`)**：`build-graph.mjs` 为编译后的拓扑计算确定性 SHA-256 指纹，路由版本、口岸策略或查询参数变化时使用新的缓存键；图谱升级自动清理旧版本缓存。
 2. **双层持久化缓存 (`src/cache/route-cache.mjs`)**：
    - **L1 内存 LRU** + **L2 SQLite (`var/route-cache.sqlite`)** + **并发 Single-Flight 去重**。
    - 查询前将中英文名/代码统一规范化为节点 ID 并排序参数，不同别名的等价查询直接共享同一缓存键。
